@@ -28,8 +28,10 @@ env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/runtime/stub
 env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/runtime/simx
 env -u DEBUG CCACHE_DIR="$ccache_dir" make install
 
-mkdir -p "$vortex_build/tests/regression/hadamard"
+mkdir -p "$vortex_build/tests/regression/qft_single"
+mkdir -p "$vortex_build/tests/regression/qft_batch"
 
-echo "Vortex is ready. Run the tuned 15-qubit configuration with:"
-echo "  make hadamard-simx"
+echo "Vortex is ready. Run QFT with:"
+echo "  make qft-single-simx QFT_QUBITS=10 QFT_FUSED=1"
+echo "  make qft-batch-simx QFT_QUBITS=10 QFT_BATCH_SIZE=4 QFT_BATCH_METHOD=manual"
 

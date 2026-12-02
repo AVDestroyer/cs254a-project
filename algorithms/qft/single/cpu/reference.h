@@ -1,8 +1,8 @@
 #ifndef QFT_CPU_REFERENCE_H
 #define QFT_CPU_REFERENCE_H
 
-#include "../../../simulator/benchmark.h"
-#include "../../../simulator/cpu_ops.h"
+#include "../../../../simulator/benchmark.h"
+#include "../../../../simulator/cpu_ops.h"
 
 #include <cmath>
 #include <complex>
@@ -10,9 +10,10 @@
 #include <random>
 #include <vector>
 
-inline state_t make_qft_initial(uint32_t qubits) {
+inline state_t make_qft_initial(uint32_t qubits,
+                                uint32_t seed = 0x254a2026u) {
     state_t state(1u << qubits);
-    std::mt19937 engine(0x254a2026u);
+    std::mt19937 engine(seed);
     std::uniform_int_distribution<int> value(-1000, 1000);
     double norm = 0.0;
     for (complex_t& amplitude : state) {

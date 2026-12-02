@@ -11,8 +11,6 @@
 struct gpu_tuning_t {
     uint32_t block = 0;
     uint32_t work_per_thread = 1;
-    uint32_t reduction_ctas = 0;
-    uint32_t reduction_work_per_thread = 0;
     submission_mode_t submission = submission_mode_t::individual;
 };
 
@@ -21,10 +19,6 @@ inline bool parse_gpu_tuning_option(const std::string& option, gpu_tuning_t& tun
         tuning.block = parse_uint32(option.substr(2));
     } else if (option.rfind("-w", 0) == 0) {
         tuning.work_per_thread = parse_uint32(option.substr(2));
-    } else if (option.rfind("-r", 0) == 0) {
-        tuning.reduction_ctas = parse_uint32(option.substr(2));
-    } else if (option.rfind("-p", 0) == 0) {
-        tuning.reduction_work_per_thread = parse_uint32(option.substr(2));
     } else if (option.rfind("-s", 0) == 0) {
         tuning.submission = parse_submission_mode(option.substr(2));
     } else {

@@ -132,6 +132,36 @@ public:
         return address;
     }
 
+    // Use an alternate state buffer after an out-of-place kernel. The handle
+    // passed by reference becomes the next output buffer for ping-pong runs.
+    void swap_state_buffer(vx_buffer_h& alternate) {
+        if (finished_ || alternate == nullptr)
+            throw std::logic_error("invalid alternate state buffer");
+        std::swap(state_buffer_, alternate);
+        state_address_ = buffer_address(state_buffer_);
+    }
+
+    // Upload read-only lookup data before the first launch so its transfer is
+    // outside the modeled kernel-cycle interval, like the initial state upload.
+    void upload_before_launch(vx_buffer_h buffer, const void* data, uint64_t bytes) {
+        if (launches_ != 0u) {
+            throw std::logic_error("lookup data must be uploaded before launches");
+        }
+        vortex_check(vx_enqueue_write(queue_, buffer, 0, data, bytes,
+                                      0, nullptr, nullptr), "vx_enqueue_write lookup");
+        vortex_check(vx_queue_finish(queue_, VX_TIMEOUT_INFINITE),
+                     "vx_queue_finish after lookup upload");
+        cycles_before_ = max_core_cycles();
+    }
+
+    vx_kernel_h get_kernel(const char* name) {
+        vx_kernel_h result = nullptr;
+        vortex_check(vx_module_get_kernel(module_, name, &result),
+                     "vx_module_get_kernel named kernel");
+        extra_kernels_.push_back(result);
+        return result;
+    }
+
     template <typename Arg>
     void launch(const Arg& arg, uint32_t grid, uint32_t block,
                 uint32_t local_memory_bytes = 0u) {
@@ -308,6 +338,7 @@ private:
         }
         if (kernel_ != nullptr) vx_kernel_release(kernel_);
         if (noise_kernel_ != nullptr) vx_kernel_release(noise_kernel_);
+        for (vx_kernel_h kernel : extra_kernels_) vx_kernel_release(kernel);
         if (module_ != nullptr) vx_module_release(module_);
         for (vx_buffer_h buffer : buffers_) vx_buffer_release(buffer);
         for (vx_event_h event : launch_events_) vx_event_release(event);
@@ -319,6 +350,7 @@ private:
         device_ = nullptr;
         buffers_.clear();
         launch_events_.clear();
+        extra_kernels_.clear();
     }
 
     std::size_t state_size_ = 0;
@@ -327,6 +359,7 @@ private:
     vx_module_h module_ = nullptr;
     vx_kernel_h kernel_ = nullptr;
     vx_kernel_h noise_kernel_ = nullptr;
+    std::vector<vx_kernel_h> extra_kernels_;
     vx_buffer_h state_buffer_ = nullptr;
     vx_buffer_h scratch_buffer_ = nullptr;
     std::vector<vx_buffer_h> buffers_;

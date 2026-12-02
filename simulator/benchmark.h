@@ -116,12 +116,14 @@ struct benchmark_report_t {
     std::string submission_mode = "individual";
     uint32_t block = 0;
     uint32_t work_per_thread = 1;
-    uint32_t reduction_ctas = 0;
-    uint32_t reduction_work_per_thread = 0;
     double host_prepare_ms = 0.0;
     double host_submit_ms = 0.0;
     double queue_wait_ms = 0.0;
     double queue_execution_ms = 0.0;
+    uint32_t fused_stages = 0;
+    uint32_t fallback_stages = 0;
+    uint64_t lookup_bytes = 0;
+    double host_setup_ms = 0.0;
 };
 
 inline void print_benchmark_report(const benchmark_report_t& report) {
@@ -141,12 +143,14 @@ inline void print_benchmark_report(const benchmark_report_t& report) {
               << "Submission mode: " << report.submission_mode << '\n'
               << "Block size: " << report.block << '\n'
               << "Work per thread: " << report.work_per_thread << '\n'
-              << "Reduction CTAs: " << report.reduction_ctas << '\n'
-              << "Reduction work per thread: " << report.reduction_work_per_thread << '\n'
               << "Host preparation time: " << report.host_prepare_ms << " ms\n"
               << "Host enqueue time: " << report.host_submit_ms << " ms\n"
               << "Mean queue wait time: " << report.queue_wait_ms << " ms\n"
               << "Queue execution time: " << report.queue_execution_ms << " ms\n"
+              << "Fused stages: " << report.fused_stages << '\n'
+              << "Fallback stages: " << report.fallback_stages << '\n'
+              << "Lookup table bytes: " << report.lookup_bytes << '\n'
+              << "Host lookup setup time: " << report.host_setup_ms << " ms\n"
               << "Maximum amplitude error: " << report.max_error << '\n'
               << "Total probability: " << report.norm << '\n'
               << "RESULT_JSON: {\"algorithm\":\"" << report.algorithm
@@ -160,12 +164,14 @@ inline void print_benchmark_report(const benchmark_report_t& report) {
               << ",\"submission_mode\":\"" << report.submission_mode << '"'
               << ",\"block\":" << report.block
               << ",\"work_per_thread\":" << report.work_per_thread
-              << ",\"reduction_ctas\":" << report.reduction_ctas
-              << ",\"reduction_work_per_thread\":" << report.reduction_work_per_thread
               << ",\"host_prepare_ms\":" << report.host_prepare_ms
               << ",\"host_submit_ms\":" << report.host_submit_ms
               << ",\"queue_wait_ms\":" << report.queue_wait_ms
               << ",\"queue_execution_ms\":" << report.queue_execution_ms
+              << ",\"fused_stages\":" << report.fused_stages
+              << ",\"fallback_stages\":" << report.fallback_stages
+              << ",\"lookup_bytes\":" << report.lookup_bytes
+              << ",\"host_setup_ms\":" << report.host_setup_ms
               << ",\"max_error\":" << report.max_error
               << ",\"norm\":" << report.norm
               << ",\"passed\":" << (report.passed ? "true" : "false")

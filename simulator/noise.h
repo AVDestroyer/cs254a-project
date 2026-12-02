@@ -146,6 +146,10 @@ struct noise_report_t {
     double max_error = 0.0;
     double max_norm_error = 0.0;
     double ensemble_tvd = 0.0;
+    uint64_t fused_stages = 0;
+    uint64_t fallback_stages = 0;
+    uint64_t lookup_bytes = 0;
+    double host_setup_ms = 0.0;
     std::map<uint32_t, uint32_t> counts;
 };
 
@@ -175,6 +179,10 @@ inline void print_noise_report(const char* algorithm, const char* site_model,
               << "Total modeled device time: " << modeled_ms << " ms\n"
               << "Maximum trajectory amplitude error: " << report.max_error << '\n'
               << "Maximum norm error: " << report.max_norm_error << '\n'
+              << "Fused stages: " << report.fused_stages
+              << ", fallback stages: " << report.fallback_stages << '\n'
+              << "Lookup table bytes uploaded: " << report.lookup_bytes
+              << ", host setup time: " << report.host_setup_ms << " ms\n"
               << "Mean trajectory output-distribution TVD: "
               << report.ensemble_tvd / report.shots << '\n'
               << "NOISE_JSON: {\"algorithm\":\"" << algorithm
@@ -192,6 +200,10 @@ inline void print_noise_report(const char* algorithm, const char* site_model,
               << ",\"max_error\":" << report.max_error
               << ",\"max_norm_error\":" << report.max_norm_error
               << ",\"mean_trajectory_tvd\":" << report.ensemble_tvd / report.shots
+              << ",\"fused_stages\":" << report.fused_stages
+              << ",\"fallback_stages\":" << report.fallback_stages
+              << ",\"lookup_bytes\":" << report.lookup_bytes
+              << ",\"host_setup_ms\":" << report.host_setup_ms
               << ",\"measurement_counts\":{";
     bool first = true;
     for (const auto& item : report.counts) {

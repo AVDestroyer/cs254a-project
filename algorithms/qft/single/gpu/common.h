@@ -1,7 +1,7 @@
 #ifndef QFT_GPU_COMMON_H
 #define QFT_GPU_COMMON_H
 
-#include "../../../simulator/state.h"
+#include "../../../../simulator/state.h"
 
 #include <stdint.h>
 
@@ -20,6 +20,14 @@ struct kernel_arg_t {
     float cosine;
     float sine;
     uint32_t op_type;
+};
+
+struct fused_stage_arg_t {
+    uint64_t state_addr;
+    uint64_t phase_addr;
+    uint32_t pair_count;
+    uint32_t target_qubit;
+    uint32_t phase_shift;
 };
 
 #endif
