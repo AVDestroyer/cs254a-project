@@ -35,13 +35,17 @@ With submission mode held fixed, tune kernel geometry **per algorithm**. Sweep b
 
 **Completion check:** each submission mode and chosen geometry passes the same state checks, and the benchmark report identifies whether dispatch, memory movement, or computation dominates each workload. The fastest validated unfused configuration becomes that algorithm's baseline for Step 3.
 
-## Step 3 — Noise and trajectories (agreed)
+## Step 3 — Noise and trajectories (initial implementation)
 
 Use stochastic statevector trajectories: each shot starts from the workload's input state, samples errors at explicit noise sites, runs the corresponding GPU noise operations, and contributes a measurement outcome. Start with configurable single- and two-qubit depolarizing noise. A reusable GPU kernel applies sampled Pauli errors while each algorithm retains its manual unitary kernels. Keep readout bit flips separate from state evolution.
 
 Generate noise choices reproducibly from a seed, shot ID, and noise-site ID. Feed the same choices to the CPU reference and GPU for trajectory-by-trajectory state comparisons. Run shots sequentially in this step, then use this implementation as the unfused, unbatched many-shot baseline for later work. Report total modeled device time for a fixed shot count, noise-related launch count, and output accuracy.
 
 Noise sites are explicit workload metadata. Hadamard and QFT use gate-level sites. Specialized Grover uses a clearly labeled iteration-level noise model because its oracle and diffuser are implemented as a mathematical macro; do not compare that model as if it were gate-level Aer noise.
+
+The implemented site convention is: Hadamard—one one-qubit site after each H; QFT—one one-qubit site after each H and one two-qubit site after each controlled phase or final SWAP; Grover—one one-qubit site per qubit after each complete oracle-plus-diffuser iteration. Site IDs increase in circuit order, starting at zero for every shot. A two-qubit site samples one joint two-qubit depolarizing channel, rather than two independent one-qubit channels. The channel is D_p(rho) = (1-p)rho + p I/2^k on the addressed k qubits; each trajectory samples the identity branch with probability 1-p, otherwise a uniform product of k Paulis, including the identity. This definition keeps the noise schedule independent of GPU launch geometry and submission mode.
+
+The shared Pauli kernel, deterministic trajectory sampling, CPU comparisons, sequential shots, modeled-cycle totals, and measurement outcome counts are implemented. Readout errors and a broader noise-rate/performance sweep remain to be done; readout flips should be applied to sampled outcomes, never to the statevector.
 
 **Completion check:** zero noise reproduces Step 2; Pauli trajectories preserve norm; CPU and GPU states agree for identical sampled errors; ensemble output distributions agree within sampling error.
 

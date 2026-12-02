@@ -2,6 +2,8 @@
 #define QUANTUM_SIMULATOR_VORTEX_RUNNER_H
 
 #include "benchmark.h"
+#include "noise.h"
+#include "noise_kernel.h"
 
 #include <VX_types.h>
 #include <vortex2.h>
@@ -94,6 +96,8 @@ public:
                          "vx_module_load_file");
             vortex_check(vx_module_get_kernel(module_, "main", &kernel_),
                          "vx_module_get_kernel");
+            vortex_check(vx_module_get_kernel(module_, "pauli_noise", &noise_kernel_),
+                         "vx_module_get_kernel pauli_noise");
             vortex_check(vx_enqueue_write(queue_, state_buffer_, 0, initial.data(),
                                           initial.size() * sizeof(complex_t),
                                           0, nullptr, nullptr), "vx_enqueue_write");
@@ -131,6 +135,25 @@ public:
     template <typename Arg>
     void launch(const Arg& arg, uint32_t grid, uint32_t block,
                 uint32_t local_memory_bytes = 0u) {
+        launch_kernel(kernel_, arg, grid, block, local_memory_bytes);
+    }
+
+    void apply_pauli(const pauli_error_t& error, uint32_t grid, uint32_t block) {
+        if (!error.active()) return;
+        if (scratch_buffer_ == nullptr)
+            scratch_buffer_ = create_buffer(state_size_ * sizeof(complex_t));
+        const noise_kernel_arg_t arg{state_address_, buffer_address(scratch_buffer_),
+            static_cast<uint32_t>(state_size_), error.first_qubit, error.second_qubit,
+            error.first_pauli, error.second_pauli};
+        launch_kernel(noise_kernel_, arg, grid, block, 0u);
+        std::swap(state_buffer_, scratch_buffer_);
+        state_address_ = buffer_address(state_buffer_);
+    }
+
+    template <typename Arg>
+    void launch_kernel(vx_kernel_h selected_kernel, const Arg& arg,
+                       uint32_t grid, uint32_t block,
+                       uint32_t local_memory_bytes = 0u) {
         if (finished_ || grid == 0u || block == 0u) {
             throw std::invalid_argument("invalid GPU launch");
         }
@@ -139,7 +162,7 @@ public:
         }
         const auto prepare_start = std::chrono::steady_clock::now();
         if (mode_ == submission_mode_t::individual) {
-            vx_launch_info_t info = make_launch_info(&arg, sizeof(arg), grid, block,
+            vx_launch_info_t info = make_launch_info(selected_kernel, &arg, sizeof(arg), grid, block,
                                                      local_memory_bytes);
             host_prepare_ms_ += elapsed_ms(prepare_start);
             vx_event_h event = nullptr;
@@ -155,6 +178,7 @@ public:
             record.grid = grid;
             record.block = block;
             record.local_memory_bytes = local_memory_bytes;
+            record.kernel = selected_kernel;
             records_.push_back(std::move(record));
             host_prepare_ms_ += elapsed_ms(prepare_start);
         }
@@ -207,6 +231,7 @@ private:
         uint32_t grid = 0;
         uint32_t block = 0;
         uint32_t local_memory_bytes = 0;
+        vx_kernel_h kernel = nullptr;
     };
 
     static double elapsed_ms(std::chrono::steady_clock::time_point start) {
@@ -214,12 +239,13 @@ private:
             std::chrono::steady_clock::now() - start).count();
     }
 
-    vx_launch_info_t make_launch_info(const void* args, uint32_t bytes,
+    vx_launch_info_t make_launch_info(vx_kernel_h selected_kernel,
+                                      const void* args, uint32_t bytes,
                                       uint32_t grid, uint32_t block,
                                       uint32_t local_memory_bytes) const {
         vx_launch_info_t info{};
         info.struct_size = sizeof(info);
-        info.kernel = kernel_;
+        info.kernel = selected_kernel;
         info.args_host = args;
         info.args_size = bytes;
         info.ndim = 1;
@@ -237,7 +263,7 @@ private:
         commands.reserve(records_.size());
         const auto prepare_start = std::chrono::steady_clock::now();
         for (const launch_record_t& record : records_) {
-            infos.push_back(make_launch_info(record.args.data(),
+            infos.push_back(make_launch_info(record.kernel, record.args.data(),
                 static_cast<uint32_t>(record.args.size()), record.grid,
                 record.block, record.local_memory_bytes));
         }
@@ -281,6 +307,7 @@ private:
             vx_queue_finish(queue_, VX_TIMEOUT_INFINITE);
         }
         if (kernel_ != nullptr) vx_kernel_release(kernel_);
+        if (noise_kernel_ != nullptr) vx_kernel_release(noise_kernel_);
         if (module_ != nullptr) vx_module_release(module_);
         for (vx_buffer_h buffer : buffers_) vx_buffer_release(buffer);
         for (vx_event_h event : launch_events_) vx_event_release(event);
@@ -299,7 +326,9 @@ private:
     vx_queue_h queue_ = nullptr;
     vx_module_h module_ = nullptr;
     vx_kernel_h kernel_ = nullptr;
+    vx_kernel_h noise_kernel_ = nullptr;
     vx_buffer_h state_buffer_ = nullptr;
+    vx_buffer_h scratch_buffer_ = nullptr;
     std::vector<vx_buffer_h> buffers_;
     vortex_hardware_t hardware_;
     uint64_t state_address_ = 0;

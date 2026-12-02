@@ -2,6 +2,7 @@
 #include "../../../simulator/benchmark.h"
 #include "../../../simulator/cpu_ops.h"
 #include "../../../simulator/gpu_tuning.h"
+#include "../../../simulator/noise.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,7 @@ int main(int argc, char** argv) {
         uint32_t gate_count = 0;
         bool gate_count_given = false;
         gpu_tuning_t tuning;
+        noise_config_t noise;
         for (int index = 1; index < argc; ++index) {
             const std::string option(argv[index]);
             if (option.rfind("-n", 0) == 0) {
@@ -24,9 +26,11 @@ int main(int argc, char** argv) {
             } else if (option.rfind("-l", 0) == 0) {
                 gate_count = parse_uint32(option.substr(2));
                 gate_count_given = true;
-            } else if (!parse_gpu_tuning_option(option, tuning)) {
+            } else if (!parse_noise_option(option, noise) &&
+                       !parse_gpu_tuning_option(option, tuning)) {
                 throw std::invalid_argument(
-                    "usage: hadamard [-nQUBITS] [-lLAUNCHES] [-bBLOCK] [-wWORK] [-sMODE]");
+                    "usage: hadamard [-nQUBITS] [-lGATES] [-bBLOCK] [-wWORK] [-sMODE] "
+                    "[--noise1=P] [--shots=N] [--seed=S]");
             }
         }
         if (tuning.reduction_ctas != 0u || tuning.reduction_work_per_thread != 0u) {
@@ -44,6 +48,58 @@ int main(int argc, char** argv) {
         const uint32_t pairs = size / 2u;
         state_t initial(size, {0.0f, 0.0f});
         initial[0] = {1.0f, 0.0f};
+        if (noise.requested) {
+            if (noise.p2 != 0.0)
+                throw std::invalid_argument("Hadamard has no two-qubit noise sites");
+            noise_report_t report;
+            report.shots = noise.shots;
+            bool passed = true;
+            for (uint32_t shot = 0; shot < noise.shots; ++shot) {
+                state_t cpu_state = initial;
+                const auto cpu_start = std::chrono::steady_clock::now();
+                for (uint32_t gate = 0; gate < gate_count; ++gate) {
+                    apply_hadamard_cpu(cpu_state, gate % qubits);
+                    apply_pauli_cpu(cpu_state, sample_pauli(noise, shot, gate,
+                        gate % qubits, 0u, false));
+                }
+                report.cpu_ms += std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - cpu_start).count();
+
+                vortex_runner_t runner(initial, tuning.submission);
+                const uint32_t block = select_block(tuning, runner.hardware(), pairs);
+                const uint32_t pair_grid = work_grid(pairs, block, tuning.work_per_thread);
+                const uint32_t noise_grid = work_grid(size, block, tuning.work_per_thread);
+                kernel_arg_t arg{};
+                arg.pair_count = pairs;
+                for (uint32_t gate = 0; gate < gate_count; ++gate) {
+                    arg.state_addr = runner.state_address();
+                    arg.target_qubit = gate % qubits;
+                    runner.launch(arg, pair_grid, block);
+                    const pauli_error_t error = sample_pauli(noise, shot, gate,
+                        arg.target_qubit, 0u, false);
+                    if (error.active()) {
+                        runner.apply_pauli(error, noise_grid, block);
+                        ++report.noise_launches;
+                    }
+                }
+                const gpu_result_t gpu = runner.finish();
+                report.sites += gate_count;
+                report.total_launches += gpu.launches;
+                report.cycles += gpu.device_cycles;
+                report.clock_mhz = gpu.clock_mhz;
+                report.max_error = std::max(report.max_error,
+                    max_amplitude_error(gpu.state, cpu_state));
+                report.max_norm_error = std::max(report.max_norm_error,
+                    std::max(std::abs(state_norm(gpu.state) - 1.0),
+                             std::abs(state_norm(cpu_state) - 1.0)));
+                report.ensemble_tvd += probability_tvd(gpu.state, cpu_state);
+                ++report.counts[sample_measurement(gpu.state, noise.seed, shot)];
+            }
+            passed = report.max_error <= 1.0e-5 && report.max_norm_error <= 1.0e-3 &&
+                     report.ensemble_tvd / noise.shots <= 5.0e-3;
+            print_noise_report("hadamard", "after each H gate", noise, report, passed);
+            return passed ? EXIT_SUCCESS : EXIT_FAILURE;
+        }
         const cpu_result_t cpu = benchmark_cpu(initial, [qubits, gate_count](state_t& state) {
             for (uint32_t gate = 0; gate < gate_count; ++gate) {
                 apply_hadamard_cpu(state, gate % qubits);

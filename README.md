@@ -9,7 +9,7 @@ simulated device cycles, not measured on a physical GPU.
 The current goal is to compare the same computation on the C++ CPU reference
 and the Vortex kernel, then study how kernel submission and thread geometry
 affect performance. [The project plan](PROJECT_PLAN.md) describes the later
-noise, fusion, and batching work.
+fusion and batching work. The first noise-trajectory path is described below.
 
 ## Run a CPU/GPU comparison
 
@@ -78,6 +78,47 @@ For example, at a 400 MHz modeled clock, 40,000 device cycles mean `0.100 ms` of
 
 The matched C++ implementation is the primary CPU baseline. The optional Qiskit Aer script below implements Grover as a gate circuit, while this project's CPU and GPU Grover implementations use the specialized mean-reflection update. Aer is useful as a separate reference, but its timing is not a like-for-like speed comparison with the specialized kernel.
 
+## Run noisy trajectories
+
+Pass `NOISE_OPTS` to a SimX target to run sequential stochastic statevector
+shots. For example:
+
+```bash
+make qft-simx QFT_QUBITS=4 NOISE_OPTS='--noise1=0.02 --noise2=0.05 --shots=8 --seed=7'
+make grover-simx GROVER_QUBITS=4 NOISE_OPTS='--noise1=0.02 --shots=8 --seed=7'
+```
+
+`--noise1` and `--noise2` set the single- and two-qubit depolarizing channel
+parameters. For a site on `k` qubits, the channel is
+`D_p(ρ) = (1-p)ρ + p I/2^k` on those qubits. A shot samples the identity
+branch with probability `1-p`, or a uniformly selected `k`-qubit Pauli
+product with probability `p`; the uniform selection includes identity.
+Consequently, `p` is not the probability of a nonidentity error. A sampled
+identity needs no noise-kernel launch. Both CPU and GPU receive the same
+errors, keyed by seed, shot number, and site number.
+
+| Circuit | Noise sites |
+| --- | --- |
+| Hadamard | One single-qubit site after every H. |
+| QFT | One single-qubit site after every H; one joint two-qubit site after every controlled phase and final SWAP. |
+| Grover | One single-qubit site on each qubit after every complete oracle-plus-diffuser iteration. This is an iteration-level model for the specialized kernel, not gate-level circuit noise. |
+
+Site numbers follow this order and restart at zero for each shot. They do not
+change with block size or submission mode. `--shots` defaults to 1 and
+`--seed` defaults to `0x254a2026`; set either explicitly when you need a
+repeatable experiment. Passing `--noise1=0 --noise2=0` gives the same GPU
+operations and modeled cycles per shot as the noiseless run. Without
+`NOISE_OPTS`, the original five-repeat CPU benchmark and `RESULT_JSON` output
+remain in use.
+
+Noisy runs print `NOISE_JSON`: total modeled device cycles and time across
+all shots, total CPU trajectory execution time, site and noise-launch counts,
+maximum CPU/GPU state error, mean per-shot output-distribution distance, and
+sampled measurement counts. The CPU trajectory time is a single sequential
+run of those shots, so it is a different timing protocol from the noiseless
+five-repeat CPU median. Measurement outcomes are sampled from the final
+statevector; readout errors are not implemented yet.
+
 ## Tune the GPU launch geometry
 
 These Makefile variables change execution geometry without changing the circuit:
@@ -128,6 +169,6 @@ The script reports Aer execution time and `run().result()` wall time for the gat
 
 - `algorithms/<name>/cpu/`: matched C++ reference; Grover also has the optional Aer script.
 - `algorithms/<name>/gpu/`: Vortex host launcher and device kernel.
-- `simulator/`: shared state type, CPU operations, benchmark output, Vortex runner, and build rules.
+- `simulator/`: shared state type, CPU and noise operations, benchmark output, Vortex runner, and build rules.
 - `scripts/`: Vortex setup and benchmark scripts.
 - `reports/`: Step 2 results and raw measurements.
