@@ -1,7 +1,7 @@
 .vortex-tools/
 .cache/
 build/
+reports/
 venv/
 __pycache__/
 *.pyc
-
