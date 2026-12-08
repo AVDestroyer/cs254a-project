@@ -1,10 +1,22 @@
 #include "sim.h"
 #include <iostream>
 #include "gate.h"
+#include <fstream>
+#include <iomanip>
+#include <string>
 QftSimulator::QftSimulator(state_t starting_state) : starting_state{starting_state}
 {
 }
 
+namespace {
+void save_state_txt(const state_t& state, const std::string& path) {
+    std::ofstream out(path);
+    out << std::setprecision(17);
+    for (const complex_t& amp : state) {
+        out << amp.real << ' ' << amp.imag << '\n';
+    }
+}
+} /* namespace */
 std::vector<gpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> gates)
 {
     std::vector<gpu_sim_stats> results = {};
@@ -24,6 +36,9 @@ std::vector<gpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> g
                 cx_gate(working_state, gate.args[0], gate.args[1]);
             }
         }
+        // if (shot == 0) {
+        //     save_state_txt(working_state, "/tmp/cpu-sim-state");
+        // }
         for (const auto& complex: working_state) {
             std::cout << complex.real << " + " << complex.imag << "i" << std::endl;
         }
