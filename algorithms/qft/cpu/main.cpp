@@ -3,6 +3,8 @@
 #include <iostream>
 #include <random>
 
+/* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
+// Currently for qft_n10.txt
 std::vector<Gate> gates{
     {GateType::U2, {0.0, 3.141592653589793}, {0}},
     {GateType::U2, {0.0, 3.141592653589793}, {2}},
@@ -243,14 +245,31 @@ std::vector<Gate> gates{
     {GateType::CX, {}, {0, 9}},
 };
 
-state_t gen_start_states(uint64_t qubits, uint32_t seed = 0x254a2026u) {
+// state_t gen_start_states(uint64_t qubits, uint32_t seed = 0x254a2026u) {
+//     state_t state(1u << qubits);
+//     std::mt19937 engine(seed);
+//     std::uniform_int_distribution<int> value(-1000, 1000);
+//     double norm = 0.0;
+//     for (complex_t& amplitude : state) {
+//         amplitude.real = static_cast<float>(value(engine));
+//         amplitude.imag = static_cast<float>(value(engine));
+//         norm += static_cast<double>(amplitude.real) * amplitude.real +
+//                 static_cast<double>(amplitude.imag) * amplitude.imag;
+//     }
+//     const float scale = static_cast<float>(1.0 / std::sqrt(norm));
+//     for (complex_t& amplitude : state) {
+//         amplitude.real *= scale;
+//         amplitude.imag *= scale;
+//     }
+//     return state;
+// }
+
+state_t gen_all_zero_state(uint64_t qubits) {
     state_t state(1u << qubits);
-    std::mt19937 engine(seed);
-    std::uniform_int_distribution<int> value(-1000, 1000);
     double norm = 0.0;
     for (complex_t& amplitude : state) {
-        amplitude.real = static_cast<float>(value(engine));
-        amplitude.imag = static_cast<float>(value(engine));
+        amplitude.real = static_cast<float>(1.0);
+        amplitude.imag = static_cast<float>(0.0);
         norm += static_cast<double>(amplitude.real) * amplitude.real +
                 static_cast<double>(amplitude.imag) * amplitude.imag;
     }
@@ -264,7 +283,7 @@ state_t gen_start_states(uint64_t qubits, uint32_t seed = 0x254a2026u) {
 
 int main(int argc, char** argv) {
     std::cout << "currently does not accept any flags" << std::endl;
-    QftSimulator sim(gen_start_states(10));
+    QftSimulator sim(gen_all_zero_state(10));
     std::vector<gpu_sim_stats> results = sim.run(1, gates);
     for (const auto& result: results) {
         std::cout << result.elapsed_time << ", " << result.error << std::endl;
