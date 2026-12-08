@@ -3,7 +3,7 @@
 #include <iostream>
 #include <random>
 
-Gate gates[] = {
+std::vector<Gate> gates{
     {GateType::U2, {0.0, 3.141592653589793}, {0}},
     {GateType::U2, {0.0, 3.141592653589793}, {2}},
     {GateType::U2, {0.0, 3.141592653589793}, {4}},
@@ -265,6 +265,9 @@ state_t gen_start_states(uint64_t qubits, uint32_t seed = 0x254a2026u) {
 int main(int argc, char** argv) {
     std::cout << "currently does not accept any flags" << std::endl;
     QftSimulator sim(gen_start_states(10));
-    sim.run(10);
+    std::vector<gpu_sim_stats> results = sim.run(1, gates);
+    for (const auto& result: results) {
+        std::cout << result.elapsed_time << ", " << result.error << std::endl;
+    }
     return 0;
 }
