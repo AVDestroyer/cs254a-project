@@ -1,4 +1,5 @@
-#include "../shared/quantum_types.h"
+#include "../../../shared/quantum_types.h"
+#include <cstdint>
 struct gpu_sim_stats {
     double elapsed_time;
     double error;

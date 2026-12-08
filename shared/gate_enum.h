@@ -1,3 +1,0 @@
-enum Gate {
-    HADAMARD,
-};
