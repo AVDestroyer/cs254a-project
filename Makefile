@@ -1,91 +1,24 @@
-.DEFAULT_GOAL := cpu
-
 PROJECT_ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 BUILD_DIR := $(PROJECT_ROOT)/build
 
-QFT_CPU_DIR := $(PROJECT_ROOT)/algorithms/qft/cpu
-QFT_GPU_DIR := $(PROJECT_ROOT)/algorithms/qft/gpu
+CPU_DIR := $(PROJECT_ROOT)/algorithms/qft/cpu
+GPU_DIR := $(PROJECT_ROOT)/algorithms/qft/gpu
 
-export CCACHE_DIR := $(PROJECT_ROOT)/.cache/ccache
-export POCL_CACHE_DIR := $(PROJECT_ROOT)/.cache/pocl
+.PHONY: cpu gpu cpu-debug gpu-debug clean
 
-QUBITS ?= 10
-SHOTS ?= 1024
-SIM_OPTS ?= -n$(QUBITS) -s$(SHOTS)
-
-DEBUG ?=
-PERF ?= 1
-VORTEX_DEBUG ?= $(DEBUG)
-VORTEX_CORES ?= 16
-VORTEX_WARPS ?= 4
-VORTEX_THREADS ?= 4
-VORTEX_CONFIGS ?= -DVX_CFG_NUM_CORES=$(VORTEX_CORES) \
-	-DVX_CFG_NUM_WARPS=$(VORTEX_WARPS) \
-	-DVX_CFG_NUM_THREADS=$(VORTEX_THREADS) \
-	-DVX_CFG_L2_ENABLE $(CONFIGS)
-
-.PHONY: all debug cpu cpu-debug cpu-run gpu gpu-debug gpu-simx gpu-simx-debug gpu-rtlsim gpu-rtlsim-debug clean
-
-all: cpu gpu
-
-debug: cpu-debug gpu-debug
-
-# --- CPU Delegation ---
 cpu:
-	$(MAKE) -C $(QFT_CPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		DEBUG=$(DEBUG) QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" all
+	$(MAKE) -C $(CPU_DIR) PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) all
+
+gpu:
+	$(MAKE) -C $(GPU_DIR) PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) all
 
 cpu-debug:
-	$(MAKE) -C $(QFT_CPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" debug
-
-cpu-run:
-	$(MAKE) -C $(QFT_CPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		DEBUG=$(DEBUG) QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" run
-
-# --- GPU Delegation ---
-gpu:
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" \
-		PERF=$(PERF) VORTEX_DEBUG=$(VORTEX_DEBUG) VORTEX_CONFIGS="$(VORTEX_CONFIGS)" all
+	$(MAKE) -C $(CPU_DIR) PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) debug
 
 gpu-debug:
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" \
-		PERF=$(PERF) VORTEX_CONFIGS="$(VORTEX_CONFIGS)" debug
-
-gpu-simx:
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" \
-		PERF=$(PERF) VORTEX_DEBUG=$(VORTEX_DEBUG) VORTEX_CONFIGS="$(VORTEX_CONFIGS)" simx
-
-gpu-simx-debug:
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" \
-		PERF=$(PERF) VORTEX_CONFIGS="$(VORTEX_CONFIGS)" simx-debug
-
-gpu-rtlsim:
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" \
-		PERF=$(PERF) VORTEX_DEBUG=$(VORTEX_DEBUG) VORTEX_CONFIGS="$(VORTEX_CONFIGS)" rtlsim
-
-gpu-rtlsim-debug:
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) \
-		QUBITS=$(QUBITS) SHOTS=$(SHOTS) SIM_OPTS="$(SIM_OPTS)" \
-		PERF=$(PERF) VORTEX_CONFIGS="$(VORTEX_CONFIGS)" rtlsim-debug
+	$(MAKE) -C $(GPU_DIR) PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) debug
 
 clean:
-	$(MAKE) -C $(QFT_CPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) clean
-	$(MAKE) -C $(QFT_GPU_DIR) -f Makefile \
-		PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) clean
+	$(MAKE) -C $(CPU_DIR) PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) clean
+	$(MAKE) -C $(GPU_DIR) PROJECT_ROOT=$(PROJECT_ROOT) BUILD_DIR=$(BUILD_DIR) clean
 	rm -rf $(BUILD_DIR)
