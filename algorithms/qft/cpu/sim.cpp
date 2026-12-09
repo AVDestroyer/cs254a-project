@@ -8,8 +8,6 @@
 #include <string>
 #include <stdexcept>
 #include <random>
-#include <ctime>
-#include <chrono>
 
 QftSimulator::QftSimulator(state_t starting_state) : starting_state{starting_state}
 {
@@ -64,7 +62,7 @@ std::vector<cpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> g
         cpu_sim_stats result{0};
         state_t working_state = this->starting_state;
         std::mt19937 rng(time(nullptr));
-        auto start = std::chrono::high_resolution_clock::now();
+
         for (const auto &gate : gates)
         {
             if (gate.type == GateType::U1)
@@ -87,8 +85,6 @@ std::vector<cpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> g
                 throw std::runtime_error("Unrecognized gate type");
             }
         }
-        auto end = std::chrono::high_resolution_clock::now();
-        result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
         // for (const auto &complex : working_state)
         // {
         //     std::cout << complex.real << " + " << complex.imag << "i" << std::endl;
@@ -130,14 +126,17 @@ namespace
                     throw std::runtime_error("Unrecognized gate type");
                 }
             }
-            
-            if (depth == subcircuits.size() - 1) {
+
+            if (depth == subcircuits.size() - 1)
+            {
                 // We are at bottom of simulation tree; save results
                 cpu_sim_stats result{0};
                 result.result_state = working_state;
                 results.push_back(result);
-            } else {
-                std::vector<cpu_sim_stats> sub_results = simulate_recursive(subcircuits, gates, working_state, depth+1, gate_start_idx + subcircuits[depth].gate_count);
+            }
+            else
+            {
+                std::vector<cpu_sim_stats> sub_results = simulate_recursive(subcircuits, gates, working_state, depth + 1, gate_start_idx + subcircuits[depth].gate_count);
                 results.insert(results.end(), sub_results.begin(), sub_results.end());
             }
         }
