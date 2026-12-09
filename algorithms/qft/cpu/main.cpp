@@ -4,6 +4,8 @@
 #include "noise.h"
 #include <iostream>
 #include <random>
+#include <ctime>
+#include <chrono>
 
 /* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
 // Currently for qft_n10.txt
@@ -272,14 +274,31 @@ state_t gen_all_zero_state(uint64_t qubits) {
     return state;
 }
 
+double benchmark_noisy(QftSimulator sim) {
+    auto start = std::chrono::high_resolution_clock::now();
+    std::vector<cpu_sim_stats> results = sim.run(1, gates);
+    auto end = std::chrono::high_resolution_clock::now();
+    double elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+    return elapsed_time_ns;
+}
+
+double benchmark_noisy_tqsim(QftSimulator sim) {
+    std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, 1000, noise::single_error_rate, noise::two_error_rate);
+
+    auto start = std::chrono::high_resolution_clock::now();
+    std::vector<cpu_sim_stats> results = sim.run_tqsim(subcircuits, gates);
+    auto end = std::chrono::high_resolution_clock::now();
+    double elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+    return elapsed_time_ns;
+}
+
 int main(int argc, char** argv) {
     std::cout << "currently does not accept any flags" << std::endl;
-    QftSimulator sim(gen_all_zero_state(10));
-    // std::vector<cpu_sim_stats> results = sim.run(1, gates);
-    std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, 1000, noise::single_error_rate, noise::two_error_rate);
-    std::vector<cpu_sim_stats> results = sim.run_tqsim(subcircuits, gates);
-    for (const auto& result: results) {
-        std::cout << result.elapsed_time_ns << ", " << result.error << std::endl;
-    }
+    double noisy_elapsed_time = benchmark_noisy(QftSimulator(gen_all_zero_state(10)));
+    std::cout << "noisy elapsed time: " << noisy_elapsed_time << std::endl;
+
+    double noisy_tqsim_elapsed_time = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(10)));
+    std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_elapsed_time << std::endl;
+
     return 0;
 }
