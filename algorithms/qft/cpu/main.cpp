@@ -6,6 +6,7 @@
 #include <random>
 #include <chrono>
 
+uint64_t gate_count = 10;
 /* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
 // Currently for qft_n10.txt
 std::vector<Gate> gates{
@@ -248,6 +249,12 @@ std::vector<Gate> gates{
     {GateType::CX, {}, {0, 9}},
 };
 
+struct benchmark_result
+{
+    std::vector<uint64_t> state_frequencies;
+    double elapsed_time_ns;
+};
+
 // state_t gen_start_states(uint64_t qubits, uint32_t seed = 0x254a2026u) {
 //     state_t state(1u << qubits);
 //     std::mt19937 engine(seed);
@@ -267,44 +274,76 @@ std::vector<Gate> gates{
 //     return state;
 // }
 
-state_t gen_all_zero_state(uint64_t qubits) {
+state_t gen_all_zero_state(uint64_t qubits)
+{
     state_t state(1u << qubits);
     state[0].real = 1;
     return state;
 }
 
-double benchmark_noisy(QftSimulator sim, uint64_t shots) {
+benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots)
+{
+    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+
     auto start = std::chrono::high_resolution_clock::now();
-    std::vector<cpu_sim_stats> results = sim.run(shots, gates);
+    std::vector<cpu_sim_stats> sim_results = sim.run(shots, gates);
     auto end = std::chrono::high_resolution_clock::now();
-    double elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-    return elapsed_time_ns;
+    result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+
+    for (const auto &shot_stats : sim_results)
+    {
+        result.state_frequencies[shot_stats.state_index] += 1;
+    }
+    return result;
 }
 
-double benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots) {
+benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots)
+{
+    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, shots, noise::single_error_rate, noise::two_error_rate);
-    std::vector<cpu_sim_stats> results = sim.run_tqsim(subcircuits, gates);
+    std::vector<cpu_sim_stats> sim_results = sim.run_tqsim(subcircuits, gates);
     auto end = std::chrono::high_resolution_clock::now();
-    double elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-    return elapsed_time_ns;
+    result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+
+    for (const auto &shot_stats : sim_results)
+    {
+        result.state_frequencies[shot_stats.state_index] += 1;
+    }
+    return result;
 }
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv)
+{
     std::cout << "currently does not accept any flags" << std::endl;
     uint64_t shots = 32'000;
-    std::mt19937 rng = [] {
+    std::mt19937 rng = []
+    {
         std::random_device rd;
         std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};
         return std::mt19937(seq);
     }();
 
-    double noisy_elapsed_time = benchmark_noisy(QftSimulator(gen_all_zero_state(10), rng), shots);
-    std::cout << "noisy elapsed time: " << noisy_elapsed_time << "ns" << std::endl;
+    benchmark_result noisy_results = benchmark_noisy(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    std::cout << "noisy elapsed time: " << noisy_results.elapsed_time_ns << "ns" << std::endl;
 
     // Should be fine to reuse the same mersenne rng since the state has been advanced
-    double noisy_tqsim_elapsed_time = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(10), rng), shots);
-    std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_elapsed_time << "ns" << std::endl;
+    benchmark_result noisy_tqsim_results = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_results.elapsed_time_ns << "ns" << std::endl;
 
+    std::cout << "noisy frequencies:" << std::endl;
+    for (const auto &freq : noisy_results.state_frequencies)
+    {
+        std::cout << freq << " ";
+    }
+    std::cout << std::endl;
+
+    std::cout << "tqsim noisy frequencies:" << std::endl;
+    for (const auto &freq : noisy_tqsim_results.state_frequencies)
+    {
+        std::cout << freq << " ";
+    }
+    std::cout << std::endl;
     return 0;
 }
