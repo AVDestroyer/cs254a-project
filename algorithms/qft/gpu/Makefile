@@ -9,7 +9,7 @@ SRCS := $(PROJECT_ROOT)/algorithms/qft/gpu/main.cpp \
 	$(PROJECT_ROOT)/algorithms/qft/gpu/sim.cpp \
 	$(PROJECT_ROOT)/algorithms/qft/gpu/gate.cpp \
 	$(PROJECT_ROOT)/algorithms/qft/gpu/noise.cpp \
-	$(PROJECT_ROOT)/tqsim/partition.cpp
+	$(PROJECT_ROOT)/tqsim/subcircuit.cpp
 
 TARGET := $(BUILD_DIR)/gpu_sim
 DEBUG_TARGET := $(BUILD_DIR)/gpu_sim_debug
