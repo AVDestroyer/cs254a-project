@@ -50,9 +50,9 @@ namespace {
         return working_state;
     }
 }
-std::vector<gpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> gates)
+std::vector<cpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> gates)
 {
-    std::vector<gpu_sim_stats> results = {};
+    std::vector<cpu_sim_stats> results = {};
     state_t ideal_state = noiseless_run(this->starting_state, gates);
     // save_state_txt(ideal_state, "/tmp/cpu-sim-state");
     for (uint64_t shot = 0; shot < shots; shot++)

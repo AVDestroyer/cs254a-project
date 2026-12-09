@@ -273,9 +273,9 @@ state_t gen_all_zero_state(uint64_t qubits) {
 int main(int argc, char** argv) {
     std::cout << "currently does not accept any flags" << std::endl;
     QftSimulator sim(gen_all_zero_state(10));
-    std::vector<gpu_sim_stats> results = sim.run(1, gates);
+    std::vector<cpu_sim_stats> results = sim.run(1, gates);
     for (const auto& result: results) {
-        std::cout << result.elapsed_time << ", " << result.error << std::endl;
+        std::cout << result.elapsed_time_ns << ", " << result.error << std::endl;
     }
     return 0;
 }
