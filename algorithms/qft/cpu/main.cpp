@@ -274,18 +274,17 @@ state_t gen_all_zero_state(uint64_t qubits) {
     return state;
 }
 
-double benchmark_noisy(QftSimulator sim) {
+double benchmark_noisy(QftSimulator sim, uint64_t shots) {
     auto start = std::chrono::high_resolution_clock::now();
-    std::vector<cpu_sim_stats> results = sim.run(1, gates);
+    std::vector<cpu_sim_stats> results = sim.run(shots, gates);
     auto end = std::chrono::high_resolution_clock::now();
     double elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
     return elapsed_time_ns;
 }
 
-double benchmark_noisy_tqsim(QftSimulator sim) {
-    std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, 1000, noise::single_error_rate, noise::two_error_rate);
-
+double benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots) {
     auto start = std::chrono::high_resolution_clock::now();
+    std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, shots, noise::single_error_rate, noise::two_error_rate);
     std::vector<cpu_sim_stats> results = sim.run_tqsim(subcircuits, gates);
     auto end = std::chrono::high_resolution_clock::now();
     double elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
@@ -294,11 +293,12 @@ double benchmark_noisy_tqsim(QftSimulator sim) {
 
 int main(int argc, char** argv) {
     std::cout << "currently does not accept any flags" << std::endl;
-    double noisy_elapsed_time = benchmark_noisy(QftSimulator(gen_all_zero_state(10)));
-    std::cout << "noisy elapsed time: " << noisy_elapsed_time << std::endl;
+    uint64_t shots = 32'000;
+    double noisy_elapsed_time = benchmark_noisy(QftSimulator(gen_all_zero_state(10)), shots);
+    std::cout << "noisy elapsed time: " << noisy_elapsed_time << "ns" << std::endl;
 
-    double noisy_tqsim_elapsed_time = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(10)));
-    std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_elapsed_time << std::endl;
+    double noisy_tqsim_elapsed_time = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(10)), shots);
+    std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_elapsed_time << "ns" << std::endl;
 
     return 0;
 }
