@@ -266,18 +266,7 @@ std::vector<Gate> gates{
 
 state_t gen_all_zero_state(uint64_t qubits) {
     state_t state(1u << qubits);
-    double norm = 0.0;
-    for (complex_t& amplitude : state) {
-        amplitude.real = static_cast<float>(1.0);
-        amplitude.imag = static_cast<float>(0.0);
-        norm += static_cast<double>(amplitude.real) * amplitude.real +
-                static_cast<double>(amplitude.imag) * amplitude.imag;
-    }
-    const float scale = static_cast<float>(1.0 / std::sqrt(norm));
-    for (complex_t& amplitude : state) {
-        amplitude.real *= scale;
-        amplitude.imag *= scale;
-    }
+    state[0].real = 1;
     return state;
 }
 
