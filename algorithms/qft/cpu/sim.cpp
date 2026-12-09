@@ -50,9 +50,9 @@ std::vector<gpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> g
                 throw std::runtime_error("Unrecognized gate type");
             }
         }
-        if (shot == 0) {
-            save_state_txt(working_state, "/tmp/cpu-sim-state");
-        }
+        // if (shot == 0) {
+        //     save_state_txt(working_state, "/tmp/cpu-sim-state");
+        // }
         for (const auto &complex : working_state)
         {
             std::cout << complex.real << " + " << complex.imag << "i" << std::endl;
