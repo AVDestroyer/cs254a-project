@@ -9,7 +9,7 @@ SRCS := $(PROJECT_ROOT)/algorithms/qft/cpu/main.cpp \
 	$(PROJECT_ROOT)/algorithms/qft/cpu/sim.cpp \
 	$(PROJECT_ROOT)/algorithms/qft/cpu/gate.cpp \
 	$(PROJECT_ROOT)/algorithms/qft/cpu/noise.cpp \
-	$(PROJECT_ROOT)/tqsim/partition.cpp
+	$(PROJECT_ROOT)/tqsim/subcircuit.cpp
 
 TARGET := $(BUILD_DIR)/cpu_sim
 DEBUG_TARGET := $(BUILD_DIR)/cpu_sim_debug
