@@ -28,10 +28,14 @@ namespace
     }
 } /* namespace */
 
-namespace
+std::vector<cpu_sim_stats> QftSimulator::run_ideal(uint64_t shots, std::vector<Gate> gates)
 {
-    state_t noiseless_run(state_t working_state, std::vector<Gate> gates)
+    std::vector<cpu_sim_stats> results = {};
+    for (uint64_t shot = 0; shot < shots; shot++)
     {
+        cpu_sim_stats result{0};
+        state_t working_state = this->starting_state;
+
         for (const auto &gate : gates)
         {
             if (gate.type == GateType::U1)
@@ -51,14 +55,15 @@ namespace
                 throw std::runtime_error("Unrecognized gate type");
             }
         }
-        return working_state;
+        result.state_index = sample_state(working_state, this->rng);
+        results.push_back(result);
     }
+    return results;
 }
-std::vector<cpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> gates)
+
+std::vector<cpu_sim_stats> QftSimulator::run_noisy(uint64_t shots, std::vector<Gate> gates)
 {
     std::vector<cpu_sim_stats> results = {};
-    state_t ideal_state = noiseless_run(this->starting_state, gates);
-    // save_state_txt(ideal_state, "/tmp/cpu-sim-state");
     for (uint64_t shot = 0; shot < shots; shot++)
     {
         cpu_sim_stats result{0};
@@ -157,7 +162,7 @@ namespace
     }
 } // namespace
 
-std::vector<cpu_sim_stats> QftSimulator::run_tqsim(const std::vector<SubcircuitConfig> &subcircuits, const std::vector<Gate> &gates)
+std::vector<cpu_sim_stats> QftSimulator::run_noisy_tqsim(const std::vector<SubcircuitConfig> &subcircuits, const std::vector<Gate> &gates)
 {
 
     return simulate_recursive(subcircuits, gates, this->starting_state, 0, 0, this->rng);
