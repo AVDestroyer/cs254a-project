@@ -4,7 +4,6 @@
 #include "noise.h"
 #include <iostream>
 #include <random>
-#include <ctime>
 #include <chrono>
 
 /* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
@@ -294,10 +293,17 @@ double benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots) {
 int main(int argc, char** argv) {
     std::cout << "currently does not accept any flags" << std::endl;
     uint64_t shots = 32'000;
-    double noisy_elapsed_time = benchmark_noisy(QftSimulator(gen_all_zero_state(10)), shots);
+    std::mt19937 rng = [] {
+        std::random_device rd;
+        std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};
+        return std::mt19937(seq);
+    }();
+
+    double noisy_elapsed_time = benchmark_noisy(QftSimulator(gen_all_zero_state(10), rng), shots);
     std::cout << "noisy elapsed time: " << noisy_elapsed_time << "ns" << std::endl;
 
-    double noisy_tqsim_elapsed_time = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(10)), shots);
+    // Should be fine to reuse the same mersenne rng since the state has been advanced
+    double noisy_tqsim_elapsed_time = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(10), rng), shots);
     std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_elapsed_time << "ns" << std::endl;
 
     return 0;
