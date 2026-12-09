@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <random>
 
-QftSimulator::QftSimulator(state_t starting_state) : starting_state{starting_state}
+QftSimulator::QftSimulator(state_t starting_state, std::mt19937& rng) : starting_state{starting_state}, rng{rng}
 {
 }
 
@@ -61,24 +61,23 @@ std::vector<cpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> g
     {
         cpu_sim_stats result{0};
         state_t working_state = this->starting_state;
-        std::mt19937 rng(time(nullptr));
 
         for (const auto &gate : gates)
         {
             if (gate.type == GateType::U1)
             {
                 u1_gate(working_state, gate.params[0], gate.args[0]);
-                noise::depolarizing_1q(working_state, noise::single_error_rate, gate.args[0], rng);
+                noise::depolarizing_1q(working_state, noise::single_error_rate, gate.args[0], this->rng);
             }
             else if (gate.type == GateType::U2)
             {
                 u2_gate(working_state, gate.params[0], gate.params[1], gate.args[0]);
-                noise::depolarizing_1q(working_state, noise::single_error_rate, gate.args[0], rng);
+                noise::depolarizing_1q(working_state, noise::single_error_rate, gate.args[0], this->rng);
             }
             else if (gate.type == GateType::CX)
             {
                 cx_gate(working_state, gate.args[0], gate.args[1]);
-                noise::depolarizing_2q(working_state, noise::two_error_rate, gate.args[0], gate.args[1], rng);
+                noise::depolarizing_2q(working_state, noise::two_error_rate, gate.args[0], gate.args[1], this->rng);
             }
             else
             {
@@ -96,13 +95,18 @@ std::vector<cpu_sim_stats> QftSimulator::run(uint64_t shots, std::vector<Gate> g
 
 namespace
 {
-    std::vector<cpu_sim_stats> simulate_recursive(const std::vector<SubcircuitConfig> &subcircuits, const std::vector<Gate> &gates, const state_t &running_state, uint64_t depth, uint64_t gate_start_idx)
+    std::vector<cpu_sim_stats> simulate_recursive(
+        const std::vector<SubcircuitConfig> &subcircuits,
+        const std::vector<Gate> &gates,
+        const state_t &running_state,
+        uint64_t depth,
+        uint64_t gate_start_idx,
+        std::mt19937 rng)
     {
         std::vector<cpu_sim_stats> results = {};
         for (uint64_t branch = 0; branch < subcircuits[depth].shot_count; branch++)
         {
             state_t working_state = running_state;
-            std::mt19937 rng(time(nullptr));
             for (uint64_t i = gate_start_idx; i < gate_start_idx + subcircuits[depth].gate_count; i++)
             {
                 Gate gate = gates[i];
@@ -136,7 +140,13 @@ namespace
             }
             else
             {
-                std::vector<cpu_sim_stats> sub_results = simulate_recursive(subcircuits, gates, working_state, depth + 1, gate_start_idx + subcircuits[depth].gate_count);
+                std::vector<cpu_sim_stats> sub_results = simulate_recursive(
+                    subcircuits,
+                    gates,
+                    working_state,
+                    depth + 1,
+                    gate_start_idx + subcircuits[depth].gate_count,
+                    rng);
                 results.insert(results.end(), sub_results.begin(), sub_results.end());
             }
         }
@@ -147,5 +157,5 @@ namespace
 std::vector<cpu_sim_stats> QftSimulator::run_tqsim(const std::vector<SubcircuitConfig> &subcircuits, const std::vector<Gate> &gates)
 {
 
-    return simulate_recursive(subcircuits, gates, this->starting_state, 0, 0);
+    return simulate_recursive(subcircuits, gates, this->starting_state, 0, 0, this->rng);
 }
