@@ -14,6 +14,7 @@ std::uint32_t qubit_count = 0;
 struct benchmark_result
 {
     std::vector<uint64_t> state_frequencies;
+    std::vector<state_t> states;
     double elapsed_time_ns;
 };
 
@@ -46,16 +47,17 @@ state_t gen_all_zero_state(uint64_t qubits)
 benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots,
                                  const gate_list_t& gates)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), {}, 0.0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_ideal(shots, gates);
     auto end = std::chrono::high_resolution_clock::now();
     result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-    for (const auto &shot_stats : sim_results)
+    for (auto &shot_stats : sim_results)
     {
         result.state_frequencies[shot_stats.state_index] += 1;
+        result.states.push_back(std::move(shot_stats.final_state));
     }
     return result;
 }
@@ -63,16 +65,17 @@ benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots,
 benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots,
                                  const gate_list_t& gates)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), {}, 0.0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_noisy(shots, gates);
     auto end = std::chrono::high_resolution_clock::now();
     result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-    for (const auto &shot_stats : sim_results)
+    for (auto &shot_stats : sim_results)
     {
         result.state_frequencies[shot_stats.state_index] += 1;
+        result.states.push_back(std::move(shot_stats.final_state));
     }
     return result;
 }
@@ -80,7 +83,7 @@ benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots,
 benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots,
                                        const gate_list_t& gates)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), {}, 0.0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, shots, noise::single_error_rate, noise::two_error_rate);
@@ -88,11 +91,33 @@ benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots,
     auto end = std::chrono::high_resolution_clock::now();
     result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-    for (const auto &shot_stats : sim_results)
+    for (auto &shot_stats : sim_results)
     {
         result.state_frequencies[shot_stats.state_index] += 1;
+        result.states.push_back(std::move(shot_stats.final_state));
     }
     return result;
+}
+
+double fidelity(const state_t& ideal, const state_t& nonideal)
+{
+
+    long double overlap_real = 0.0;
+    long double overlap_imag = 0.0;
+    long double ideal_norm = 0.0;
+    long double nonideal_norm = 0.0;
+    for (std::size_t i = 0; i < ideal.size(); ++i) {
+        const auto& a = ideal[i];
+        const auto& b = nonideal[i];
+        overlap_real += a.real * b.real + a.imag * b.imag;
+        overlap_imag += a.real * b.imag - a.imag * b.real;
+        ideal_norm += a.real * a.real + a.imag * a.imag;
+        nonideal_norm += b.real * b.real + b.imag * b.imag;
+    }
+
+    return static_cast<double>((overlap_real * overlap_real +
+                                overlap_imag * overlap_imag) /
+                               (ideal_norm * nonideal_norm));
 }
 
 int main()
@@ -121,20 +146,49 @@ int main()
 
     benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
+    state_t ideal_final_state = std::move(ideal_results.states.front());
+    ideal_results.states.clear();
 
     benchmark_result ideal_fused_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), ideal_fused_rng), shots, fused_gates);
     std::cout << "ideal_fused elapsed time: " << ideal_fused_results.elapsed_time_ns << "ns" << std::endl;
+    ideal_fused_results.states.clear();
 
     std::mt19937 noisy_fused_rng = rng;
     benchmark_result noisy_results = benchmark_noisy(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "noisy elapsed time: " << noisy_results.elapsed_time_ns << "ns" << std::endl;
+    long double noisy_fidelity_sum = 0.0;
+    for (const state_t& state : noisy_results.states)
+    {
+        noisy_fidelity_sum += fidelity(ideal_final_state, state);
+    }
+    const long double noisy_average_fidelity = noisy_fidelity_sum / noisy_results.states.size();
+    noisy_results.states.clear();
 
     benchmark_result noisy_fused_results = benchmark_noisy(QftSimulator(gen_all_zero_state(qubit_count), noisy_fused_rng), shots, fused_gates);
     std::cout << "noisy_fused elapsed time: " << noisy_fused_results.elapsed_time_ns << "ns" << std::endl;
+    long double noisy_fused_fidelity_sum = 0.0;
+    for (const state_t& state : noisy_fused_results.states)
+        noisy_fused_fidelity_sum += fidelity(ideal_final_state, state);
+    const long double noisy_fused_average_fidelity =
+        noisy_fused_fidelity_sum / noisy_fused_results.states.size();
+    noisy_fused_results.states.clear();
 
     // Should be fine to reuse the same mersenne rng since the state has been advanced
     benchmark_result noisy_tqsim_results = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_results.elapsed_time_ns << "ns" << std::endl;
+    long double tqsim_fidelity_sum = 0.0;
+    for (const state_t& state : noisy_tqsim_results.states)
+    {
+        tqsim_fidelity_sum += fidelity(ideal_final_state, state);
+    }
+    const long double tqsim_average_fidelity = tqsim_fidelity_sum / noisy_tqsim_results.states.size();
+    noisy_tqsim_results.states.clear();
+    std::cout << "noisy average fidelity: "
+              << noisy_average_fidelity << std::endl;
+    std::cout << "noisy_fused average fidelity: "
+              << noisy_fused_average_fidelity << std::endl;
+    std::cout << "tqsim noisy average fidelity: "
+              << tqsim_average_fidelity << std::endl;
 
     std::cout << "ideal frequencies" << std::endl;
     for (const auto &freq : ideal_results.state_frequencies)

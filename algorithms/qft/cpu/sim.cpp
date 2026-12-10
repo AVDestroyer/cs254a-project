@@ -1,5 +1,6 @@
 #include "sim.h"
 #include "noise.h"
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -70,12 +71,15 @@ std::vector<cpu_sim_stats> simulate_recursive(
              i < gate_start_idx + subcircuits[depth].gate_count; ++i)
             apply_noisy(*gates[i], working_state, rng, sampled_errors);
         if (depth == subcircuits.size() - 1) {
-            results.push_back({sample_state(working_state, rng)});
+            const auto outcome = sample_state(working_state, rng);
+            results.push_back({outcome, std::move(working_state)});
         } else {
             auto descendants = simulate_recursive(
                 subcircuits, gates, working_state, depth + 1,
                 gate_start_idx + subcircuits[depth].gate_count, rng);
-            results.insert(results.end(), descendants.begin(), descendants.end());
+            results.insert(results.end(),
+                           std::make_move_iterator(descendants.begin()),
+                           std::make_move_iterator(descendants.end()));
         }
     }
     return results;
@@ -90,7 +94,8 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
     for (std::uint64_t shot = 0; shot < shots; ++shot) {
         state_t state = starting_state;
         for (const auto& gate : gates) gate->apply(state);
-        results.push_back({sample_state(state, rng)});
+        const auto outcome = sample_state(state, rng);
+        results.push_back({outcome, std::move(state)});
     }
     return results;
 }
@@ -104,7 +109,8 @@ std::vector<cpu_sim_stats> QftSimulator::run_noisy(
         state_t state = starting_state;
         for (const auto& gate : gates)
             apply_noisy(*gate, state, rng, sampled_errors);
-        results.push_back({sample_state(state, rng)});
+        const auto outcome = sample_state(state, rng);
+        results.push_back({outcome, std::move(state)});
     }
     return results;
 }

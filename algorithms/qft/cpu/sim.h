@@ -8,6 +8,7 @@
 
 struct cpu_sim_stats {
     std::uint64_t state_index;
+    state_t final_state; // Statevector before measurement.
 };
 
 class QftSimulator {
