@@ -370,13 +370,30 @@ int main(int argc, char **argv)
 
     benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
+    state_t ideal_final_state = std::move(ideal_results.states.front());
 
     benchmark_result noisy_results = benchmark_noisy(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
     std::cout << "noisy elapsed time: " << noisy_results.elapsed_time_ns << "ns" << std::endl;
+    long double noisy_fidelity_sum = 0.0;
+    for (const state_t& state : noisy_results.states)
+    {
+        noisy_fidelity_sum += fidelity(ideal_final_state, state);
+    }
+    const long double noisy_average_fidelity = noisy_fidelity_sum / noisy_results.states.size();
 
     // Should be fine to reuse the same mersenne rng since the state has been advanced
     benchmark_result noisy_tqsim_results = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
     std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_results.elapsed_time_ns << "ns" << std::endl;
+    long double tqsim_fidelity_sum = 0.0;
+    for (const state_t& state : noisy_tqsim_results.states)
+    {
+        tqsim_fidelity_sum += fidelity(ideal_final_state, state);
+    }
+    const long double tqsim_average_fidelity = tqsim_fidelity_sum / noisy_tqsim_results.states.size();
+    std::cout << "noisy average fidelity: "
+              << noisy_average_fidelity << std::endl;
+    std::cout << "tqsim noisy average fidelity: "
+              << tqsim_average_fidelity << std::endl;
 
     std::cout << "ideal frequencies" << std::endl;
     for (const auto &freq : ideal_results.state_frequencies)
