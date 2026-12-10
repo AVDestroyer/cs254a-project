@@ -13,7 +13,7 @@ class QftSimulator
 {
 public:
     QftSimulator(const state_t initial_state, std::mt19937 &rng);
-    std::vector<cpu_sim_stats> run_ideal(uint64_t shots, std::vector<Gate> gates);
+    std::vector<cpu_sim_stats> run_noiseless(uint64_t shots, std::vector<Gate> gates);
     std::vector<cpu_sim_stats> run_noisy(uint64_t shots, std::vector<Gate> gates);
     std::vector<cpu_sim_stats> run_noisy_tqsim(const std::vector<SubcircuitConfig> &subcircuits, const std::vector<Gate> &gates);
 
