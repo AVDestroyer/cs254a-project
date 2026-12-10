@@ -4,10 +4,9 @@
 #include <random>
 #include <chrono>
 
-uint64_t gate_count = 10;
-/* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
-// QFT gate sequence used by the current GPU benchmark.
-std::vector<Gate> gates{
+constexpr std::uint32_t qubit_count = 10;
+// QFT gate sequence for an all-zero initial state.
+const std::vector<Gate> gates{
     {GateType::U2, {0.0, 3.141592653589793}, {0}},
     {GateType::U2, {0.0, 3.141592653589793}, {2}},
     {GateType::U2, {0.0, 3.141592653589793}, {4}},
@@ -281,7 +280,7 @@ state32_t gen_all_zero_state(uint64_t qubits)
 
 benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_ideal(shots, gates);
@@ -297,8 +296,7 @@ benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots)
 
 int main()
 {
-    std::cout << "currently does not accept any flags" << std::endl;
-    uint64_t shots = 1;
+    constexpr uint64_t shots = 1;
     std::mt19937 rng = []
     {
         std::random_device rd;
@@ -307,7 +305,7 @@ int main()
     }();
 
     std::cout << "simulating " << shots << " shots" << std::endl;
-    benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), rng), shots);
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
 
     std::cout << "ideal frequencies" << std::endl;
