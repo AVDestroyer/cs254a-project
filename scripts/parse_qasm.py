@@ -46,13 +46,14 @@ def parse_qasm(path: str) -> None:
             params = [eval_param(p) for p in params_str.split(",")] if params_str else []
             args = [int(ARG_RE.fullmatch(a.strip()).group(1)) for a in args_str.split(",")]
 
-            params_cpp = ", ".join(repr(p) for p in params)
-            args_cpp = ", ".join(str(a) for a in args)
-            entries.append(f"    {{GateType::{name.upper()}, {{{params_cpp}}}, {{{args_cpp}}}}},")
+            gate_class = {"u1": "U1Gate", "u2": "U2Gate", "cx": "CXGate"}[name]
+            constructor_args = ", ".join(repr(value) for value in params + args)
+            entries.append(
+                f"gates.push_back(std::make_unique<{gate_class}>({constructor_args}));"
+            )
 
-    print("Gate gates[] = {")
+    print("gate_list_t gates;")
     print("\n".join(entries))
-    print("};")
 
 
 if __name__ == "__main__":

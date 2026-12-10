@@ -13,6 +13,28 @@ simulator. Keep those numbers separate when comparing CPU and GPU results.
 
 ## Build and run
 
+For the gate-level CPU simulator, generate the fused QASM circuit and run:
+
+```bash
+python3 scripts/fuse_gates.py algorithms/qft/shared/qft_n10.qasm -k 3
+make cpu
+./build/cpu_sim
+```
+
+The fusion script writes a fused QASM file. The CPU loader constructs a
+`UnitaryGate` for each fused block. The simulator reports separate `ideal` and
+`ideal_fused` timings and frequencies. Both use the same initial random
+generator state for comparable samples. It also reports `noisy` and
+`noisy_fused`; the fused run samples noise at every primitive gate inside each
+block. If none of those sites has an error, it applies the fused gate once.
+Otherwise, it replays the block's primitive gates and applies the sampled
+errors after their gates. TQSim uses the original gates. Both QASM paths are
+fixed in `algorithms/qft/cpu/main.cpp`.
+
+Fusion may move diagonal gates between blocks. The fused noisy run follows
+that reordered gate sequence, so its noise trajectories need not match the
+original noisy circuit exactly.
+
 Build the Vortex toolchain once:
 
 ```bash
@@ -45,11 +67,11 @@ make qft-batch-ell-simx QFT_QUBITS=10 QFT_BATCH_SIZE=4 QFT_BLOCK=16 QFT_WORK=4
 All three batch methods apply **fused QFT stages**. They differ in how they
 handle the batch:
 
-| Method | Device work | Data layout |
-| --- | --- | --- |
-| `serial` | Repeat the fused single-state launches for each input. | One statevector per run. |
-| `manual` | One batched stage kernel per QFT target and one batched SWAP kernel per final swap. | Amplitude index, then contiguous batch index. |
-| `ell` | Apply each fused stage or SWAP as a two-slot ELL sparse matrix to the whole batch. | Same amplitude-major batch layout; input and output buffers alternate. |
+| Method   | Device work                                                                         | Data layout                                                            |
+| -------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `serial` | Repeat the fused single-state launches for each input.                              | One statevector per run.                                               |
+| `manual` | One batched stage kernel per QFT target and one batched SWAP kernel per final swap. | Amplitude index, then contiguous batch index.                          |
+| `ell`    | Apply each fused stage or SWAP as a two-slot ELL sparse matrix to the whole batch.  | Same amplitude-major batch layout; input and output buffers alternate. |
 
 `serial` is the repeated-run baseline, so its launch count grows with batch
 size. `manual` and `ell` launch once per stage or swap regardless of batch

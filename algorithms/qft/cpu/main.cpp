@@ -1,253 +1,15 @@
 #include "sim.h"
-#include "../../../shared/gate_types.h"
+#include "../shared/gate_types.h"
+#include "../shared/qasm_loader.h"
 #include "../../../tqsim/subcircuit.h"
 #include "noise.h"
 #include <iostream>
 #include <random>
 #include <chrono>
+#include <stdexcept>
+#include <utility>
 
-uint64_t gate_count = 10;
-/* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
-// Currently for qft_n10.txt
-std::vector<Gate> gates{
-    {GateType::U2, {0.0, 3.141592653589793}, {0}},
-    {GateType::U2, {0.0, 3.141592653589793}, {2}},
-    {GateType::U2, {0.0, 3.141592653589793}, {4}},
-    {GateType::U2, {0.0, 3.141592653589793}, {7}},
-    {GateType::U2, {0.0, 3.141592653589793}, {8}},
-    {GateType::U1, {0.7853981633974483}, {9}},
-    {GateType::CX, {}, {9, 8}},
-    {GateType::U1, {-0.7853981633974483}, {8}},
-    {GateType::CX, {}, {9, 8}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {8}},
-    {GateType::U1, {0.39269908169872414}, {9}},
-    {GateType::CX, {}, {9, 7}},
-    {GateType::U1, {-0.39269908169872414}, {7}},
-    {GateType::CX, {}, {9, 7}},
-    {GateType::U1, {0.39269908169872414}, {7}},
-    {GateType::CX, {}, {8, 7}},
-    {GateType::U1, {-0.7853981633974483}, {7}},
-    {GateType::CX, {}, {8, 7}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {7}},
-    {GateType::U1, {0.39269908169872414}, {8}},
-    {GateType::U1, {0.19634954084936207}, {9}},
-    {GateType::CX, {}, {9, 6}},
-    {GateType::U1, {-0.19634954084936207}, {6}},
-    {GateType::CX, {}, {9, 6}},
-    {GateType::U1, {0.19634954084936207}, {6}},
-    {GateType::CX, {}, {8, 6}},
-    {GateType::U1, {-0.39269908169872414}, {6}},
-    {GateType::CX, {}, {8, 6}},
-    {GateType::U1, {0.39269908169872414}, {6}},
-    {GateType::CX, {}, {7, 6}},
-    {GateType::U1, {-0.7853981633974483}, {6}},
-    {GateType::CX, {}, {7, 6}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {6}},
-    {GateType::U1, {0.39269908169872414}, {7}},
-    {GateType::U1, {0.19634954084936207}, {8}},
-    {GateType::U1, {0.09817477042468103}, {9}},
-    {GateType::CX, {}, {9, 5}},
-    {GateType::U1, {-0.09817477042468103}, {5}},
-    {GateType::CX, {}, {9, 5}},
-    {GateType::U1, {0.09817477042468103}, {5}},
-    {GateType::CX, {}, {8, 5}},
-    {GateType::U1, {-0.19634954084936207}, {5}},
-    {GateType::CX, {}, {8, 5}},
-    {GateType::U1, {0.19634954084936207}, {5}},
-    {GateType::CX, {}, {7, 5}},
-    {GateType::U1, {-0.39269908169872414}, {5}},
-    {GateType::CX, {}, {7, 5}},
-    {GateType::U1, {0.39269908169872414}, {5}},
-    {GateType::CX, {}, {6, 5}},
-    {GateType::U1, {-0.7853981633974483}, {5}},
-    {GateType::CX, {}, {6, 5}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {5}},
-    {GateType::U1, {0.39269908169872414}, {6}},
-    {GateType::U1, {0.19634954084936207}, {7}},
-    {GateType::U1, {0.09817477042468103}, {8}},
-    {GateType::U1, {0.04908738521234052}, {9}},
-    {GateType::CX, {}, {9, 4}},
-    {GateType::U1, {-0.04908738521234052}, {4}},
-    {GateType::CX, {}, {9, 4}},
-    {GateType::U1, {0.04908738521234052}, {4}},
-    {GateType::CX, {}, {8, 4}},
-    {GateType::U1, {-0.09817477042468103}, {4}},
-    {GateType::CX, {}, {8, 4}},
-    {GateType::U1, {0.09817477042468103}, {4}},
-    {GateType::CX, {}, {7, 4}},
-    {GateType::U1, {-0.19634954084936207}, {4}},
-    {GateType::CX, {}, {7, 4}},
-    {GateType::U1, {0.19634954084936207}, {4}},
-    {GateType::CX, {}, {6, 4}},
-    {GateType::U1, {-0.39269908169872414}, {4}},
-    {GateType::CX, {}, {6, 4}},
-    {GateType::U1, {0.39269908169872414}, {4}},
-    {GateType::CX, {}, {5, 4}},
-    {GateType::U1, {-0.7853981633974483}, {4}},
-    {GateType::CX, {}, {5, 4}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {4}},
-    {GateType::U1, {0.39269908169872414}, {5}},
-    {GateType::U1, {0.19634954084936207}, {6}},
-    {GateType::U1, {0.09817477042468103}, {7}},
-    {GateType::U1, {0.04908738521234052}, {8}},
-    {GateType::U1, {0.02454369260617026}, {9}},
-    {GateType::CX, {}, {9, 3}},
-    {GateType::U1, {-0.02454369260617026}, {3}},
-    {GateType::CX, {}, {9, 3}},
-    {GateType::U1, {0.02454369260617026}, {3}},
-    {GateType::CX, {}, {8, 3}},
-    {GateType::U1, {-0.04908738521234052}, {3}},
-    {GateType::CX, {}, {8, 3}},
-    {GateType::U1, {0.04908738521234052}, {3}},
-    {GateType::CX, {}, {7, 3}},
-    {GateType::U1, {-0.09817477042468103}, {3}},
-    {GateType::CX, {}, {7, 3}},
-    {GateType::U1, {0.09817477042468103}, {3}},
-    {GateType::CX, {}, {6, 3}},
-    {GateType::U1, {-0.19634954084936207}, {3}},
-    {GateType::CX, {}, {6, 3}},
-    {GateType::U1, {0.19634954084936207}, {3}},
-    {GateType::CX, {}, {5, 3}},
-    {GateType::U1, {-0.39269908169872414}, {3}},
-    {GateType::CX, {}, {5, 3}},
-    {GateType::U1, {0.39269908169872414}, {3}},
-    {GateType::CX, {}, {4, 3}},
-    {GateType::U1, {-0.7853981633974483}, {3}},
-    {GateType::CX, {}, {4, 3}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {3}},
-    {GateType::U1, {0.39269908169872414}, {4}},
-    {GateType::U1, {0.19634954084936207}, {5}},
-    {GateType::U1, {0.09817477042468103}, {6}},
-    {GateType::U1, {0.04908738521234052}, {7}},
-    {GateType::U1, {0.02454369260617026}, {8}},
-    {GateType::U1, {0.01227184630308513}, {9}},
-    {GateType::CX, {}, {9, 2}},
-    {GateType::U1, {-0.01227184630308513}, {2}},
-    {GateType::CX, {}, {9, 2}},
-    {GateType::U1, {0.01227184630308513}, {2}},
-    {GateType::CX, {}, {8, 2}},
-    {GateType::U1, {-0.02454369260617026}, {2}},
-    {GateType::CX, {}, {8, 2}},
-    {GateType::U1, {0.02454369260617026}, {2}},
-    {GateType::CX, {}, {7, 2}},
-    {GateType::U1, {-0.04908738521234052}, {2}},
-    {GateType::CX, {}, {7, 2}},
-    {GateType::U1, {0.04908738521234052}, {2}},
-    {GateType::CX, {}, {6, 2}},
-    {GateType::U1, {-0.09817477042468103}, {2}},
-    {GateType::CX, {}, {6, 2}},
-    {GateType::U1, {0.09817477042468103}, {2}},
-    {GateType::CX, {}, {5, 2}},
-    {GateType::U1, {-0.19634954084936207}, {2}},
-    {GateType::CX, {}, {5, 2}},
-    {GateType::U1, {0.19634954084936207}, {2}},
-    {GateType::CX, {}, {4, 2}},
-    {GateType::U1, {-0.39269908169872414}, {2}},
-    {GateType::CX, {}, {4, 2}},
-    {GateType::U1, {0.39269908169872414}, {2}},
-    {GateType::CX, {}, {3, 2}},
-    {GateType::U1, {-0.7853981633974483}, {2}},
-    {GateType::CX, {}, {3, 2}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {2}},
-    {GateType::U1, {0.39269908169872414}, {3}},
-    {GateType::U1, {0.19634954084936207}, {4}},
-    {GateType::U1, {0.09817477042468103}, {5}},
-    {GateType::U1, {0.04908738521234052}, {6}},
-    {GateType::U1, {0.02454369260617026}, {7}},
-    {GateType::U1, {0.01227184630308513}, {8}},
-    {GateType::U1, {0.006135923151542565}, {9}},
-    {GateType::CX, {}, {9, 1}},
-    {GateType::U1, {-0.006135923151542565}, {1}},
-    {GateType::CX, {}, {9, 1}},
-    {GateType::U1, {0.006135923151542565}, {1}},
-    {GateType::CX, {}, {8, 1}},
-    {GateType::U1, {-0.01227184630308513}, {1}},
-    {GateType::CX, {}, {8, 1}},
-    {GateType::U1, {0.01227184630308513}, {1}},
-    {GateType::CX, {}, {7, 1}},
-    {GateType::U1, {-0.02454369260617026}, {1}},
-    {GateType::CX, {}, {7, 1}},
-    {GateType::U1, {0.02454369260617026}, {1}},
-    {GateType::CX, {}, {6, 1}},
-    {GateType::U1, {-0.04908738521234052}, {1}},
-    {GateType::CX, {}, {6, 1}},
-    {GateType::U1, {0.04908738521234052}, {1}},
-    {GateType::CX, {}, {5, 1}},
-    {GateType::U1, {-0.09817477042468103}, {1}},
-    {GateType::CX, {}, {5, 1}},
-    {GateType::U1, {0.09817477042468103}, {1}},
-    {GateType::CX, {}, {4, 1}},
-    {GateType::U1, {-0.19634954084936207}, {1}},
-    {GateType::CX, {}, {4, 1}},
-    {GateType::U1, {0.19634954084936207}, {1}},
-    {GateType::CX, {}, {3, 1}},
-    {GateType::U1, {-0.39269908169872414}, {1}},
-    {GateType::CX, {}, {3, 1}},
-    {GateType::U1, {0.39269908169872414}, {1}},
-    {GateType::CX, {}, {2, 1}},
-    {GateType::U1, {-0.7853981633974483}, {1}},
-    {GateType::CX, {}, {2, 1}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {1}},
-    {GateType::U1, {0.39269908169872414}, {2}},
-    {GateType::U1, {0.19634954084936207}, {3}},
-    {GateType::U1, {0.09817477042468103}, {4}},
-    {GateType::U1, {0.04908738521234052}, {5}},
-    {GateType::U1, {0.02454369260617026}, {6}},
-    {GateType::U1, {0.01227184630308513}, {7}},
-    {GateType::U1, {0.006135923151542565}, {8}},
-    {GateType::U1, {0.0030679615757712823}, {9}},
-    {GateType::CX, {}, {9, 0}},
-    {GateType::U1, {-0.0030679615757712823}, {0}},
-    {GateType::CX, {}, {9, 0}},
-    {GateType::U1, {0.0030679615757712823}, {0}},
-    {GateType::CX, {}, {8, 0}},
-    {GateType::U1, {-0.006135923151542565}, {0}},
-    {GateType::CX, {}, {8, 0}},
-    {GateType::U1, {0.006135923151542565}, {0}},
-    {GateType::CX, {}, {7, 0}},
-    {GateType::U1, {-0.01227184630308513}, {0}},
-    {GateType::CX, {}, {7, 0}},
-    {GateType::U1, {0.01227184630308513}, {0}},
-    {GateType::CX, {}, {6, 0}},
-    {GateType::U1, {-0.02454369260617026}, {0}},
-    {GateType::CX, {}, {6, 0}},
-    {GateType::U1, {0.02454369260617026}, {0}},
-    {GateType::CX, {}, {5, 0}},
-    {GateType::U1, {-0.04908738521234052}, {0}},
-    {GateType::CX, {}, {5, 0}},
-    {GateType::U1, {0.04908738521234052}, {0}},
-    {GateType::CX, {}, {4, 0}},
-    {GateType::U1, {-0.09817477042468103}, {0}},
-    {GateType::CX, {}, {4, 0}},
-    {GateType::U1, {0.09817477042468103}, {0}},
-    {GateType::CX, {}, {3, 0}},
-    {GateType::U1, {-0.19634954084936207}, {0}},
-    {GateType::CX, {}, {3, 0}},
-    {GateType::U1, {0.19634954084936207}, {0}},
-    {GateType::CX, {}, {2, 0}},
-    {GateType::U1, {-0.39269908169872414}, {0}},
-    {GateType::CX, {}, {2, 0}},
-    {GateType::U1, {0.39269908169872414}, {0}},
-    {GateType::CX, {}, {1, 0}},
-    {GateType::U1, {-0.7853981633974483}, {0}},
-    {GateType::CX, {}, {1, 0}},
-    {GateType::U2, {0.0, -2.356194490192345}, {0}},
-    {GateType::CX, {}, {0, 9}},
-    {GateType::CX, {}, {1, 8}},
-    {GateType::CX, {}, {2, 7}},
-    {GateType::CX, {}, {3, 6}},
-    {GateType::CX, {}, {4, 5}},
-    {GateType::CX, {}, {5, 4}},
-    {GateType::CX, {}, {4, 5}},
-    {GateType::CX, {}, {6, 3}},
-    {GateType::CX, {}, {3, 6}},
-    {GateType::CX, {}, {7, 2}},
-    {GateType::CX, {}, {2, 7}},
-    {GateType::CX, {}, {8, 1}},
-    {GateType::CX, {}, {1, 8}},
-    {GateType::CX, {}, {9, 0}},
-    {GateType::CX, {}, {0, 9}},
-};
+std::uint32_t qubit_count = 0;
 
 struct benchmark_result
 {
@@ -281,9 +43,10 @@ state_t gen_all_zero_state(uint64_t qubits)
     return state;
 }
 
-benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots)
+benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots,
+                                 const gate_list_t& gates)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_ideal(shots, gates);
@@ -297,9 +60,10 @@ benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots)
     return result;
 }
 
-benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots)
+benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots,
+                                 const gate_list_t& gates)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_noisy(shots, gates);
@@ -313,9 +77,10 @@ benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots)
     return result;
 }
 
-benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots)
+benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots,
+                                       const gate_list_t& gates)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, shots, noise::single_error_rate, noise::two_error_rate);
@@ -330,9 +95,21 @@ benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots)
     return result;
 }
 
-int main(int argc, char **argv)
+int main()
 {
-    std::cout << "currently does not accept any flags" << std::endl;
+    QasmCircuit circuit = load_qasm("algorithms/qft/shared/qft_n10.qasm");
+    qubit_count = circuit.qubits;
+    gate_list_t gates = std::move(circuit.gates);
+    QasmCircuit fused = load_qasm(
+        "algorithms/qft/shared/qft_n10_fused_k3.qasm");
+    if (fused.qubits != qubit_count)
+        throw std::invalid_argument("fused circuit has a different qubit count");
+    for (const auto& gate : fused.gates) {
+        if (!dynamic_cast<const UnitaryGate*>(gate.get()))
+            throw std::invalid_argument("fused circuit contains an unfused call");
+    }
+    gate_list_t fused_gates = std::move(fused.gates);
+
     uint64_t shots = 32'000;
     std::mt19937 rng = []
     {
@@ -340,15 +117,23 @@ int main(int argc, char **argv)
         std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};
         return std::mt19937(seq);
     }();
+    std::mt19937 ideal_fused_rng = rng;
 
-    benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
 
-    benchmark_result noisy_results = benchmark_noisy(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    benchmark_result ideal_fused_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), ideal_fused_rng), shots, fused_gates);
+    std::cout << "ideal_fused elapsed time: " << ideal_fused_results.elapsed_time_ns << "ns" << std::endl;
+
+    std::mt19937 noisy_fused_rng = rng;
+    benchmark_result noisy_results = benchmark_noisy(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "noisy elapsed time: " << noisy_results.elapsed_time_ns << "ns" << std::endl;
 
+    benchmark_result noisy_fused_results = benchmark_noisy(QftSimulator(gen_all_zero_state(qubit_count), noisy_fused_rng), shots, fused_gates);
+    std::cout << "noisy_fused elapsed time: " << noisy_fused_results.elapsed_time_ns << "ns" << std::endl;
+
     // Should be fine to reuse the same mersenne rng since the state has been advanced
-    benchmark_result noisy_tqsim_results = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    benchmark_result noisy_tqsim_results = benchmark_noisy_tqsim(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "tqsim noisy elapsed time: " << noisy_tqsim_results.elapsed_time_ns << "ns" << std::endl;
 
     std::cout << "ideal frequencies" << std::endl;
@@ -358,9 +143,23 @@ int main(int argc, char **argv)
     }
     std::cout << std::endl;
 
+    std::cout << "ideal_fused frequencies" << std::endl;
+    for (const auto &freq : ideal_fused_results.state_frequencies)
+    {
+        std::cout << freq << " ";
+    }
+    std::cout << std::endl;
+
 
     std::cout << "noisy frequencies:" << std::endl;
     for (const auto &freq : noisy_results.state_frequencies)
+    {
+        std::cout << freq << " ";
+    }
+    std::cout << std::endl;
+
+    std::cout << "noisy_fused frequencies:" << std::endl;
+    for (const auto &freq : noisy_fused_results.state_frequencies)
     {
         std::cout << freq << " ";
     }

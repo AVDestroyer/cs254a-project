@@ -1,14 +1,14 @@
 #ifndef QUANTUM_SIMULATOR_SUBCIRCUIT_H
 #define QUANTUM_SIMULATOR_SUBCIRCUIT_H
 #include <vector>
-#include "../shared/gate_types.h"
+#include "../algorithms/qft/shared/gate_types.h"
 
 struct SubcircuitConfig {
     uint64_t shot_count;
     uint64_t gate_count;
 };
 std::vector<SubcircuitConfig> computeSubcircuits(
-    const std::vector<Gate>& gates,
+    const gate_list_t& gates,
     uint64_t total_shots,
     double single_error_rate,
     double two_error_rate,

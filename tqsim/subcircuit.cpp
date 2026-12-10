@@ -2,11 +2,12 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include "subcircuit.h"
-#include "../shared/gate_types.h"
+#include "../algorithms/qft/shared/gate_types.h"
 
 
 namespace {
@@ -21,23 +22,29 @@ uint64_t mulSaturating(uint64_t a, uint64_t b) {
     return a * b;
 }
 
+double no_error_probability(const Gate& gate, double single_error_rate,
+                            double two_error_rate) {
+    if (dynamic_cast<const UnitaryGate*>(&gate))
+        throw std::runtime_error("noise planner requires the original gate order");
+    if (dynamic_cast<const U1Gate*>(&gate) ||
+        dynamic_cast<const U2Gate*>(&gate))
+        return 1.0 - single_error_rate;
+    if (dynamic_cast<const CXGate*>(&gate))
+        return 1.0 - two_error_rate;
+    throw std::runtime_error("unknown gate type in noise planner");
+}
+
 std::pair<uint64_t, double> firstCircNoisy(
-    const std::vector<Gate>& gates,
+    const gate_list_t& gates,
     uint64_t min_gates,
     double single_error_rate,
     double two_error_rate
 ) {
     uint64_t first_gates = std::min(static_cast<uint64_t>(gates.size() >> 1), min_gates);
     double no_error_prob = 1.0;
-
-    for (uint64_t i = 0; i < first_gates; ++i) {
-        if (gates[i].type == GateType::U1 || gates[i].type == GateType::U2) {
-            no_error_prob *= (1.0 - single_error_rate);
-        } else {
-            no_error_prob *= (1.0 - two_error_rate);
-        }
-    }
-
+    for (uint64_t i = 0; i < first_gates; ++i)
+        no_error_prob *= no_error_probability(*gates[i], single_error_rate,
+                                              two_error_rate);
     return {first_gates, 1.0 - no_error_prob};
 }
 
@@ -118,7 +125,7 @@ void adjustShots(std::vector<uint64_t>& shots, uint64_t target_total_shots) {
 } // namespace
 
 std::vector<SubcircuitConfig> computeSubcircuits(
-    const std::vector<Gate>& gates,
+    const gate_list_t& gates,
     uint64_t total_shots,
     double single_error_rate,
     double two_error_rate,
