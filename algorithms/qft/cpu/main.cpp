@@ -4,9 +4,11 @@
 #include "../../../tqsim/subcircuit.h"
 #include "noise.h"
 #include <iostream>
+#include <iomanip>
 #include <random>
 #include <chrono>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 std::uint32_t qubit_count = 0;
@@ -168,25 +170,64 @@ double fidelity(const state_t& ideal, const state_t& nonideal)
                                (ideal_norm * nonideal_norm));
 }
 
-int main()
+int main(int argc, char** argv)
 {
-    QasmCircuit circuit = load_qasm("shared/qft_n10.qasm");
-    qubit_count = circuit.qubits;
-    gate_list_t gates = std::move(circuit.gates);
-
     uint64_t shots = 32'000;
+    bool ideal_only = false;
+    std::string qasm_path = "shared/qft_n10.qasm";
+
     std::mt19937 rng = []
     {
         std::random_device rd;
         std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};
         return std::mt19937(seq);
     }();
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "--ideal-only")
+            ideal_only = true;
+        else if (arg.rfind("--qasm=", 0) == 0)
+            qasm_path = arg.substr(7);
+        else if (arg.rfind("--shots=", 0) == 0)
+            shots = std::stoull(arg.substr(8));
+        else if (arg.rfind("--seed=", 0) == 0)
+            rng.seed(static_cast<std::mt19937::result_type>(
+                std::stoul(arg.substr(7))));
+        else
+            throw std::invalid_argument("unknown option: " + arg);
+    }
+    if (shots == 0)
+        throw std::invalid_argument("shots must be positive");
+
+    QasmCircuit circuit = load_qasm(qasm_path);
+    qubit_count = circuit.qubits;
+    gate_list_t gates = std::move(circuit.gates);
+
+    std::cout << "circuit path: " << qasm_path << '\n';
+    std::cout << "circuit qubits: " << qubit_count << '\n';
+    std::cout << "gate count: " << gates.size() << '\n';
+    std::cout << "shots: " << shots << '\n';
     std::mt19937 ideal_fused_rng = rng;
+
+    state_t reference_state = gen_all_zero_state(qubit_count);
+    for (const auto& gate : gates)
+        gate->apply(reference_state);
 
     benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), rng), shots, gates);
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
     state_t ideal_final_state = std::move(ideal_results.states.front());
     ideal_results.states.clear();
+    std::cout << std::setprecision(12);
+    std::cout << "ideal state fidelity: "
+              << fidelity(reference_state, ideal_final_state) << '\n';
+
+    if (ideal_only) {
+        std::cout << "ideal frequencies" << '\n';
+        for (const auto count : ideal_results.state_frequencies)
+            std::cout << count << ' ';
+        std::cout << '\n';
+        return 0;
+    }
 
     benchmark_result ideal_fused_results = benchmark_ideal_fused(QftSimulator(gen_all_zero_state(qubit_count), ideal_fused_rng), shots, gates);
     std::cout << "ideal_fused elapsed time: " << ideal_fused_results.elapsed_time_ns << "ns" << std::endl;

@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
-"""Run from the repo root: python3 scripts/compare_simulators.py"""
+"""Run the same ideal QASM circuit and shot count on CPU and GPU."""
 
 import re
 import subprocess
 import sys
 
-cpu_output = subprocess.check_output(["./build/cpu_sim"], text=True)
-gpu_output = subprocess.check_output("./build/gpu_sim", text=True)
+shots = 1
+seed = 7
+qasm = sys.argv[1] if len(sys.argv) > 1 else "shared/qft_n10.qasm"
+options = [f"--shots={shots}", f"--seed={seed}", f"--qasm={qasm}"]
+cpu_output = subprocess.check_output(
+    ["./build/cpu_sim", "--ideal-only", *options], text=True
+)
+gpu_output = subprocess.check_output(["./build/gpu_sim", *options], text=True)
 
-labels = [
-    "ideal elapsed time",
-    "noisy elapsed time",
-    "tqsim noisy elapsed time",
-    "noisy average fidelity",
-    "tqsim noisy average fidelity",
-]
 
-for label in labels:
-    pattern = rf"^{label}: (.+)$"
-    cpu_value = re.search(pattern, cpu_output, re.MULTILINE).group(1)
-    gpu_value = re.search(pattern, gpu_output, re.MULTILINE).group(1)
+def value(output, label):
+    return re.search(rf"^{re.escape(label)}: (.+)$", output, re.MULTILINE).group(1)
+
+
+for label in ("circuit path", "circuit qubits", "gate count", "shots"):
+    cpu_value = value(cpu_output, label)
+    gpu_value = value(gpu_output, label)
     print(f"{label}: CPU {cpu_value}, GPU {gpu_value}")
+
+print(f"CPU ideal elapsed time (host): {value(cpu_output, 'ideal elapsed time')}")
+print(f"GPU ideal elapsed time (SimX host): {value(gpu_output, 'ideal elapsed time')}")
+print(f"CPU ideal state fidelity: {value(cpu_output, 'ideal state fidelity')}")
+print(f"GPU ideal state fidelity vs CPU: {value(gpu_output, 'ideal state fidelity')}")

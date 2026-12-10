@@ -30,6 +30,7 @@ using gate_list_t = std::vector<gate_ptr>;
 class U1Gate final : public Gate {
 public:
     U1Gate(double lambda, std::uint32_t target);
+    double lambda() const { return lambda_; }
     void apply(state_t& state) const override;
     bool is_diagonal() const override { return true; }
     std::unique_ptr<Gate> clone_with_qubits(
@@ -41,6 +42,8 @@ private:
 class U2Gate final : public Gate {
 public:
     U2Gate(double phi, double lambda, std::uint32_t target);
+    double phi() const { return phi_; }
+    double lambda() const { return lambda_; }
     void apply(state_t& state) const override;
     bool is_diagonal() const override { return false; }
     std::unique_ptr<Gate> clone_with_qubits(

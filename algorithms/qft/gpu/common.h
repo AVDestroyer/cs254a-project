@@ -1,33 +1,35 @@
-#ifndef QFT_GPU_COMMON_H
-#define QFT_GPU_COMMON_H
-
-#include "../../../../simulator/state.h"
-
+#ifndef QUANTUM_SIMULATOR_GPU_COMMON_H
+#define QUANTUM_SIMULATOR_GPU_COMMON_H
 #include <stdint.h>
 
-enum qft_op_t : uint32_t {
-    QFT_HADAMARD = 0,
-    QFT_CONTROLLED_PHASE = 1,
-    QFT_SWAP = 2,
+struct u1_batch_arg_t {
+    uint64_t states_addr;
+    uint32_t qubit_count;
+    uint32_t thread_count;
+    uint32_t target;
+    float cos_lambda;
+    float sin_lambda;
 };
 
-struct kernel_arg_t {
-    uint64_t state_addr;
-    uint32_t state_size;
-    uint32_t pair_count;
-    uint32_t target_qubit;
-    uint32_t other_qubit;
-    float cosine;
-    float sine;
-    uint32_t op_type;
+struct u2_batch_arg_t {
+    uint64_t states_addr;
+    uint32_t qubit_count;
+    uint32_t thread_count;
+    uint32_t target;
+    float m01_re; // -cos(lambda) / sqrt(2)
+    float m01_im; // -sin(lambda) / sqrt(2)
+    float m10_re; //  cos(phi) / sqrt(2)
+    float m10_im; //  sin(phi) / sqrt(2)
+    float m11_re; //  cos(phi + lambda) / sqrt(2)
+    float m11_im; //  sin(phi + lambda) / sqrt(2)
 };
 
-struct fused_stage_arg_t {
-    uint64_t state_addr;
-    uint64_t phase_addr;
-    uint32_t pair_count;
-    uint32_t target_qubit;
-    uint32_t phase_shift;
+struct cx_batch_arg_t {
+    uint64_t states_addr;
+    uint32_t qubit_count;
+    uint32_t thread_count;
+    uint32_t control;
+    uint32_t target;
 };
 
-#endif
+#endif // QUANTUM_SIMULATOR_GPU_COMMON_H
