@@ -1,17 +1,12 @@
 #include <vortex2.h>
 
 #include "sim.h"
-#include "noise.h"
 #include "common.h"
-#include "../../../tqsim/subcircuit.h"
 #include "../../../shared/quantum_types.h"
 
 #include <iostream>
-#include <fstream>
-#include <iomanip>
 #include <string>
 #include <stdexcept>
-#include <random>
 #include <limits>
 #include <cmath>
 namespace
@@ -94,7 +89,7 @@ QftSimulator::QftSimulator(state32_t initial_state, std::mt19937 &rng)
         vortex_check(vx_module_get_kernel(module, "cx_batch", &cx_kernel),
                      "vx_module_get_kernel cx_batch");
 
-        states_buffer_capacity_bytes = state_size * sizeof(complex_t);
+        states_buffer_capacity_bytes = state_size * sizeof(complex32_t);
         vortex_check(
             vx_buffer_create(dev, states_buffer_capacity_bytes,
                              VX_MEM_READ_WRITE, &states_buffer),
@@ -175,21 +170,8 @@ QftSimulator::~QftSimulator()
     }
 }
 
-namespace
-{
-    void save_state_txt(const state32_t &state, const std::string &path)
-    {
-        std::ofstream out(path);
-        out << std::setprecision(17);
-        for (const complex32_t &amp : state)
-        {
-            out << amp.real << ' ' << amp.imag << '\n';
-        }
-    }
-} /* namespace */
-
 std::vector<cpu_sim_stats> QftSimulator::run_ideal(
-    uint64_t shots, std::vector<Gate> gates)
+    uint64_t shots, const std::vector<Gate> &gates)
 {
     std::vector<cpu_sim_stats> results = {};
 
@@ -199,6 +181,7 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
         {
             throw std::invalid_argument("shot count exceeds kernel thread_count");
         }
+        results.reserve(static_cast<std::size_t>(shots));
         if (block_size == 0)
         {
             throw std::logic_error("kernel block size must be nonzero");
@@ -373,10 +356,20 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
             vortex_check(vx_queue_finish(queue, VX_TIMEOUT_INFINITE),
                          "vx_queue_finish after state readback");
 
-            // state32_t first_state(
-            //     packed_states.begin(),
-            //     packed_states.begin() + static_cast<std::ptrdiff_t>(state_size));
-            // save_state_txt(first_state, "/tmp/gpu-sim-state");
+            state_t sampled_state(static_cast<std::size_t>(state_size));
+            for (uint64_t shot = 0; shot < shots; ++shot)
+            {
+                const uint64_t base = shot * state_size;
+                for (uint64_t i = 0; i < state_size; ++i)
+                {
+                    const auto &amplitude = packed_states[
+                        static_cast<std::size_t>(base + i)];
+                    sampled_state[static_cast<std::size_t>(i)] = {
+                        amplitude.real, amplitude.imag};
+                }
+                results.push_back({sample_state(sampled_state, rng)});
+            }
+
         }
         catch (...)
         {

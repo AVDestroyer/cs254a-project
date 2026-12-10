@@ -5,7 +5,6 @@
 
 #include "../../../shared/quantum_types.h"
 #include "../../../shared/gate_types.h"
-#include "../../../tqsim/subcircuit.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -27,12 +26,7 @@ public:
     QftSimulator &operator=(const QftSimulator &) = delete;
 
     std::vector<cpu_sim_stats> run_ideal(
-        uint64_t shots, std::vector<Gate> gates);
-    std::vector<cpu_sim_stats> run_noisy(
-        uint64_t shots, std::vector<Gate> gates);
-    std::vector<cpu_sim_stats> run_noisy_tqsim(
-        const std::vector<SubcircuitConfig> &subcircuits,
-        const std::vector<Gate> &gates);
+        uint64_t shots, const std::vector<Gate> &gates);
 
 private:
     const state32_t starting_state;

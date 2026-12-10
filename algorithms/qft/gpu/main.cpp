@@ -1,14 +1,12 @@
 #include "sim.h"
 #include "../../../shared/gate_types.h"
-#include "../../../tqsim/subcircuit.h"
-#include "noise.h"
 #include <iostream>
 #include <random>
 #include <chrono>
 
 uint64_t gate_count = 10;
 /* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
-// Currently for qft_n10.txt
+// QFT gate sequence used by the current GPU benchmark.
 std::vector<Gate> gates{
     {GateType::U2, {0.0, 3.141592653589793}, {0}},
     {GateType::U2, {0.0, 3.141592653589793}, {2}},

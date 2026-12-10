@@ -22,16 +22,13 @@ KERNEL_LIB := vortex2
 
 SRCS := $(GPU_DIR)/main.cpp \
     $(GPU_DIR)/sim.cpp \
-    $(GPU_DIR)/noise.cpp \
-    $(PROJECT_ROOT)/shared/quantum_types.cpp \
-    $(PROJECT_ROOT)/tqsim/subcircuit.cpp
+    $(PROJECT_ROOT)/shared/quantum_types.cpp
 
 VX_SRCS := $(GPU_DIR)/gate_kernel.cpp
 
 HDRS := $(wildcard $(GPU_DIR)/*.h) \
     $(PROJECT_ROOT)/shared/quantum_types.h \
-    $(PROJECT_ROOT)/shared/gate_types.h \
-    $(PROJECT_ROOT)/tqsim/subcircuit.h
+    $(PROJECT_ROOT)/shared/gate_types.h
 
 VX_HDRS := $(GPU_DIR)/common.h \
     $(PROJECT_ROOT)/shared/quantum_types.h
