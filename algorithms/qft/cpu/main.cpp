@@ -341,7 +341,7 @@ int main(int argc, char **argv)
         return std::mt19937(seq);
     }();
 
-    benchmark_result ideal_results = benchmark_noisy(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
+    benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
 
     benchmark_result noisy_results = benchmark_noisy(QftSimulator(gen_all_zero_state(gate_count), rng), shots);
