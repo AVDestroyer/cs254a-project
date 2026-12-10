@@ -10,6 +10,8 @@
 #include <string>
 #include <stdexcept>
 #include <random>
+#include <iterator>
+#include <utility>
 
 QftSimulator::QftSimulator(state_t starting_state, std::mt19937 &rng) : starting_state{starting_state}, rng{rng}
 {
@@ -31,6 +33,7 @@ namespace
 std::vector<cpu_sim_stats> QftSimulator::run_ideal(uint64_t shots, std::vector<Gate> gates)
 {
     std::vector<cpu_sim_stats> results = {};
+    results.reserve(shots);
     for (uint64_t shot = 0; shot < shots; shot++)
     {
         cpu_sim_stats result{0};
@@ -56,7 +59,8 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(uint64_t shots, std::vector<G
             }
         }
         result.state_index = sample_state(working_state, this->rng);
-        results.push_back(result);
+        result.final_state = std::move(working_state);
+        results.push_back(std::move(result));
     }
     return results;
 }
@@ -64,6 +68,7 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(uint64_t shots, std::vector<G
 std::vector<cpu_sim_stats> QftSimulator::run_noisy(uint64_t shots, std::vector<Gate> gates)
 {
     std::vector<cpu_sim_stats> results = {};
+    results.reserve(shots);
     for (uint64_t shot = 0; shot < shots; shot++)
     {
         cpu_sim_stats result{0};
@@ -96,7 +101,8 @@ std::vector<cpu_sim_stats> QftSimulator::run_noisy(uint64_t shots, std::vector<G
         //     std::cout << complex.real << " + " << complex.imag << "i" << std::endl;
         // }
         result.state_index = sample_state(working_state, this->rng);
-        results.push_back(result);
+        result.final_state = std::move(working_state);
+        results.push_back(std::move(result));
     }
     return results;
 }
@@ -144,7 +150,8 @@ namespace
                 // We are at bottom of simulation tree; save results
                 cpu_sim_stats result{0};
                 result.state_index = sample_state(working_state, rng);
-                results.push_back(result);
+                result.final_state = std::move(working_state);
+                results.push_back(std::move(result));
             }
             else
             {
@@ -155,7 +162,9 @@ namespace
                     depth + 1,
                     gate_start_idx + subcircuits[depth].gate_count,
                     rng);
-                results.insert(results.end(), sub_results.begin(), sub_results.end());
+                results.insert(results.end(),
+                    std::make_move_iterator(sub_results.begin()),
+                    std::make_move_iterator(sub_results.end()));
             }
         }
         return results;

@@ -6,6 +6,7 @@
 struct cpu_sim_stats
 {
     uint64_t state_index; // The "observed state" of the simulation
+    state_t final_state;   // Statevector immediately before the final measurement
 };
 
 class QftSimulator
