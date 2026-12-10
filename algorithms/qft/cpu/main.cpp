@@ -5,6 +5,7 @@
 #include <iostream>
 #include <random>
 #include <chrono>
+#include <utility>
 
 uint64_t gate_count = 10;
 /* Note that this is a benchmarking sequence of gates and it is meant to be run on an all-zero basis state */
@@ -252,6 +253,7 @@ std::vector<Gate> gates{
 struct benchmark_result
 {
     std::vector<uint64_t> state_frequencies;
+    std::vector<state_t> states;
     double elapsed_time_ns;
 };
 
@@ -283,39 +285,42 @@ state_t gen_all_zero_state(uint64_t qubits)
 
 benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), {}, 0.0};
+
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_ideal(shots, gates);
     auto end = std::chrono::high_resolution_clock::now();
     result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-    for (const auto &shot_stats : sim_results)
+    for (auto &shot_stats : sim_results)
     {
         result.state_frequencies[shot_stats.state_index] += 1;
+        result.states.push_back(std::move(shot_stats.final_state));
     }
     return result;
 }
 
 benchmark_result benchmark_noisy(QftSimulator sim, uint64_t shots)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), {}, 0.0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<cpu_sim_stats> sim_results = sim.run_noisy(shots, gates);
     auto end = std::chrono::high_resolution_clock::now();
     result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-    for (const auto &shot_stats : sim_results)
+    for (auto &shot_stats : sim_results)
     {
         result.state_frequencies[shot_stats.state_index] += 1;
+        result.states.push_back(std::move(shot_stats.final_state));
     }
     return result;
 }
 
 benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots)
 {
-    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), 0};
+    benchmark_result result = {std::vector<uint64_t>(1 << gate_count, 0), {}, 0.0};
 
     auto start = std::chrono::high_resolution_clock::now();
     std::vector<SubcircuitConfig> subcircuits = computeSubcircuits(gates, shots, noise::single_error_rate, noise::two_error_rate);
@@ -323,11 +328,33 @@ benchmark_result benchmark_noisy_tqsim(QftSimulator sim, uint64_t shots)
     auto end = std::chrono::high_resolution_clock::now();
     result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
 
-    for (const auto &shot_stats : sim_results)
+    for (auto &shot_stats : sim_results)
     {
         result.state_frequencies[shot_stats.state_index] += 1;
+        result.states.push_back(std::move(shot_stats.final_state));
     }
     return result;
+}
+
+double fidelity(const state_t& ideal, const state_t& nonideal)
+{
+
+    long double overlap_real = 0.0;
+    long double overlap_imag = 0.0;
+    long double ideal_norm = 0.0;
+    long double nonideal_norm = 0.0;
+    for (std::size_t i = 0; i < ideal.size(); ++i) {
+        const auto& a = ideal[i];
+        const auto& b = nonideal[i];
+        overlap_real += a.real * b.real + a.imag * b.imag;
+        overlap_imag += a.real * b.imag - a.imag * b.real;
+        ideal_norm += a.real * a.real + a.imag * a.imag;
+        nonideal_norm += b.real * b.real + b.imag * b.imag;
+    }
+
+    return static_cast<double>((overlap_real * overlap_real +
+                                overlap_imag * overlap_imag) /
+                               (ideal_norm * nonideal_norm));
 }
 
 int main(int argc, char **argv)
