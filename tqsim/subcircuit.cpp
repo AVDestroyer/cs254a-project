@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "subcircuit.h"
-#include "../algorithms/qft/shared/gate_types.h"
+#include "../shared/gate_types.h"
 
 
 namespace {

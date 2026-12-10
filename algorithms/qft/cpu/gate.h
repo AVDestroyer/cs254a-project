@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../shared/quantum_types.h"
+#include "../../../shared/quantum_types.h"
 #include <cstdint>
 #include <vector>
 

@@ -3,7 +3,7 @@ from pathlib import Path
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import Statevector
 
-qasm_path = Path(__file__).resolve().parents[1] / "algorithms/qft/shared/qft_n10.qasm"
+qasm_path = Path(__file__).resolve().parents[1] / "shared/qft_n10.qasm"
 qc = QuantumCircuit.from_qasm_file(str(qasm_path))
 expected = Statevector.from_instruction(qc).data  # little-endian, complex128
 

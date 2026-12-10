@@ -1,9 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <utility>
 #include "gate.h"
-#include "../shared/quantum_types.h"
-#include "../shared/gate_types.h"
+#include "../../../shared/quantum_types.h"
+#include "../../../shared/gate_types.h"
 #include <stdexcept>
 
 
@@ -138,17 +139,32 @@ U1Gate::U1Gate(double lambda, std::uint32_t target)
 void U1Gate::apply(state_t& state) const {
     u1_gate(state, lambda_, qubits()[0]);
 }
+std::unique_ptr<Gate> U1Gate::clone_with_qubits(
+    std::vector<std::uint32_t> qubits) const {
+    if (qubits.size() != 1) throw std::invalid_argument("U1 requires one qubit");
+    return std::make_unique<U1Gate>(lambda_, qubits[0]);
+}
 
 U2Gate::U2Gate(double phi, double lambda, std::uint32_t target)
     : Gate({target}), phi_(phi), lambda_(lambda) {}
 void U2Gate::apply(state_t& state) const {
     u2_gate(state, phi_, lambda_, qubits()[0]);
 }
+std::unique_ptr<Gate> U2Gate::clone_with_qubits(
+    std::vector<std::uint32_t> qubits) const {
+    if (qubits.size() != 1) throw std::invalid_argument("U2 requires one qubit");
+    return std::make_unique<U2Gate>(phi_, lambda_, qubits[0]);
+}
 
 CXGate::CXGate(std::uint32_t control, std::uint32_t target)
     : Gate({control, target}) {}
 void CXGate::apply(state_t& state) const {
     cx_gate(state, qubits()[0], qubits()[1]);
+}
+std::unique_ptr<Gate> CXGate::clone_with_qubits(
+    std::vector<std::uint32_t> qubits) const {
+    if (qubits.size() != 2) throw std::invalid_argument("CX requires two qubits");
+    return std::make_unique<CXGate>(qubits[0], qubits[1]);
 }
 
 UnitaryGate::UnitaryGate(unitary_t unitary,
@@ -164,4 +180,26 @@ UnitaryGate::UnitaryGate(state_t diagonal,
 void UnitaryGate::apply(state_t& state) const {
     if (!diagonal_.empty()) diagonal_gate(state, diagonal_, qubits());
     else unitary_gate(state, unitary_, qubits());
+}
+std::unique_ptr<Gate> UnitaryGate::clone_with_qubits(
+    std::vector<std::uint32_t> mapped_qubits) const {
+    if (mapped_qubits.size() != qubits().size())
+        throw std::invalid_argument("unitary qubit count cannot change");
+    gate_list_t mapped_components;
+    mapped_components.reserve(components_.size());
+    for (const auto& component : components_) {
+        std::vector<std::uint32_t> targets;
+        for (const auto qubit : component->qubits()) {
+            const auto found = std::find(qubits().begin(), qubits().end(), qubit);
+            if (found == qubits().end())
+                throw std::invalid_argument("component qubit outside unitary");
+            targets.push_back(mapped_qubits[found - qubits().begin()]);
+        }
+        mapped_components.push_back(component->clone_with_qubits(std::move(targets)));
+    }
+    if (!diagonal_.empty())
+        return std::make_unique<UnitaryGate>(diagonal_, std::move(mapped_qubits),
+                                             std::move(mapped_components));
+    return std::make_unique<UnitaryGate>(unitary_, std::move(mapped_qubits),
+                                         std::move(mapped_components));
 }

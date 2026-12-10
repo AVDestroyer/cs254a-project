@@ -60,22 +60,29 @@ void apply_noisy(const Gate& gate, state_t& state, std::mt19937& rng,
 
 std::vector<cpu_sim_stats> simulate_recursive(
     const std::vector<SubcircuitConfig>& subcircuits,
-    const gate_list_t& gates, const state_t& running_state,
-    std::uint64_t depth, std::uint64_t gate_start_idx, std::mt19937 rng) {
+    const gate_list_t& gates,
+    const std::vector<FusionResult>* fused_subcircuits,
+    const state_t& running_state,
+    std::uint64_t depth, std::uint64_t gate_start_idx, std::mt19937& rng) {
     std::vector<cpu_sim_stats> results;
     std::vector<int> sampled_errors;
     for (std::uint64_t branch = 0; branch < subcircuits[depth].shot_count;
          ++branch) {
         state_t working_state = running_state;
-        for (std::uint64_t i = gate_start_idx;
-             i < gate_start_idx + subcircuits[depth].gate_count; ++i)
-            apply_noisy(*gates[i], working_state, rng, sampled_errors);
+        if (fused_subcircuits) {
+            for (const auto& gate : (*fused_subcircuits)[depth].gates)
+                apply_noisy(*gate, working_state, rng, sampled_errors);
+        } else {
+            for (std::uint64_t i = gate_start_idx;
+                 i < gate_start_idx + subcircuits[depth].gate_count; ++i)
+                apply_noisy(*gates[i], working_state, rng, sampled_errors);
+        }
         if (depth == subcircuits.size() - 1) {
             const auto outcome = sample_state(working_state, rng);
             results.push_back({outcome, std::move(working_state)});
         } else {
             auto descendants = simulate_recursive(
-                subcircuits, gates, working_state, depth + 1,
+                subcircuits, gates, fused_subcircuits, working_state, depth + 1,
                 gate_start_idx + subcircuits[depth].gate_count, rng);
             results.insert(results.end(),
                            std::make_move_iterator(descendants.begin()),
@@ -118,5 +125,18 @@ std::vector<cpu_sim_stats> QftSimulator::run_noisy(
 std::vector<cpu_sim_stats> QftSimulator::run_noisy_tqsim(
     const std::vector<SubcircuitConfig>& subcircuits,
     const gate_list_t& gates) {
-    return simulate_recursive(subcircuits, gates, starting_state, 0, 0, rng);
+    if (subcircuits.empty()) return {};
+    return simulate_recursive(subcircuits, gates, nullptr,
+                              starting_state, 0, 0, rng);
+}
+
+std::vector<cpu_sim_stats> QftSimulator::run_noisy_tqsim_fused(
+    const std::vector<SubcircuitConfig>& subcircuits,
+    const gate_list_t& gates,
+    const std::vector<FusionResult>& fused_subcircuits) {
+    if (subcircuits.size() != fused_subcircuits.size())
+        throw std::invalid_argument("fused TQSim subcircuit count mismatch");
+    if (subcircuits.empty()) return {};
+    return simulate_recursive(subcircuits, gates, &fused_subcircuits,
+                              starting_state, 0, 0, rng);
 }

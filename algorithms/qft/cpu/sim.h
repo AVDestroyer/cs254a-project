@@ -1,6 +1,7 @@
 #pragma once
 
-#include "../shared/gate_types.h"
+#include "../../../shared/gate_types.h"
+#include "../../../shared/fusion.h"
 #include "../../../tqsim/subcircuit.h"
 #include <cstdint>
 #include <random>
@@ -21,6 +22,10 @@ public:
     std::vector<cpu_sim_stats> run_noisy_tqsim(
         const std::vector<SubcircuitConfig>& subcircuits,
         const gate_list_t& gates);
+    std::vector<cpu_sim_stats> run_noisy_tqsim_fused(
+        const std::vector<SubcircuitConfig>& subcircuits,
+        const gate_list_t& gates,
+        const std::vector<FusionResult>& fused_subcircuits);
 
 private:
     state_t starting_state;

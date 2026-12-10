@@ -1,7 +1,7 @@
 #ifndef QUANTUM_SIMULATOR_SUBCIRCUIT_H
 #define QUANTUM_SIMULATOR_SUBCIRCUIT_H
 #include <vector>
-#include "../algorithms/qft/shared/gate_types.h"
+#include "../shared/gate_types.h"
 
 struct SubcircuitConfig {
     uint64_t shot_count;

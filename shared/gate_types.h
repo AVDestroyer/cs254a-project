@@ -16,6 +16,9 @@ public:
 
     const std::vector<std::uint32_t>& qubits() const { return qubits_; }
     virtual void apply(state_t& state) const = 0;
+    virtual bool is_diagonal() const = 0;
+    virtual std::unique_ptr<Gate> clone_with_qubits(
+        std::vector<std::uint32_t> qubits) const = 0;
 
 private:
     std::vector<std::uint32_t> qubits_;
@@ -28,6 +31,9 @@ class U1Gate final : public Gate {
 public:
     U1Gate(double lambda, std::uint32_t target);
     void apply(state_t& state) const override;
+    bool is_diagonal() const override { return true; }
+    std::unique_ptr<Gate> clone_with_qubits(
+        std::vector<std::uint32_t> qubits) const override;
 private:
     double lambda_;
 };
@@ -36,6 +42,9 @@ class U2Gate final : public Gate {
 public:
     U2Gate(double phi, double lambda, std::uint32_t target);
     void apply(state_t& state) const override;
+    bool is_diagonal() const override { return false; }
+    std::unique_ptr<Gate> clone_with_qubits(
+        std::vector<std::uint32_t> qubits) const override;
 private:
     double phi_;
     double lambda_;
@@ -45,6 +54,9 @@ class CXGate final : public Gate {
 public:
     CXGate(std::uint32_t control, std::uint32_t target);
     void apply(state_t& state) const override;
+    bool is_diagonal() const override { return false; }
+    std::unique_ptr<Gate> clone_with_qubits(
+        std::vector<std::uint32_t> qubits) const override;
 };
 
 class UnitaryGate final : public Gate {
@@ -54,6 +66,9 @@ public:
     UnitaryGate(state_t diagonal, std::vector<std::uint32_t> qubits,
                 gate_list_t components = {});
     void apply(state_t& state) const override;
+    bool is_diagonal() const override { return !diagonal_.empty(); }
+    std::unique_ptr<Gate> clone_with_qubits(
+        std::vector<std::uint32_t> qubits) const override;
     const gate_list_t& components() const { return components_; }
 
 private:

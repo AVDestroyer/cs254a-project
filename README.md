@@ -13,23 +13,24 @@ simulator. Keep those numbers separate when comparing CPU and GPU results.
 
 ## Build and run
 
-For the gate-level CPU simulator, generate the fused QASM circuit and run:
+Run the gate-level CPU simulator from the repository root:
 
 ```bash
-python3 scripts/fuse_gates.py algorithms/qft/shared/qft_n10.qasm -k 3
 make cpu
 ./build/cpu_sim
 ```
 
-The fusion script writes a fused QASM file. The CPU loader constructs a
-`UnitaryGate` for each fused block. The simulator reports separate `ideal` and
-`ideal_fused` timings and frequencies. Both use the same initial random
-generator state for comparable samples. It also reports `noisy` and
-`noisy_fused`; the fused run samples noise at every primitive gate inside each
-block. If none of those sites has an error, it applies the fused gate once.
-Otherwise, it replays the block's primitive gates and applies the sampled
-errors after their gates. TQSim uses the original gates. Both QASM paths are
-fixed in `algorithms/qft/cpu/main.cpp`.
+`main()` reads `shared/qft_n10.qasm` once and passes the original gates to
+each benchmark. The fused benchmarks call `fuse_gates` with `k_max = 3` before
+their simulation timers start. Fusion creates `UnitaryGate` objects and an
+original-to-block mapping in memory; it writes no QASM or matrix files. The
+simulator reports separate `ideal`, `ideal_fused`, `noisy`, and `noisy_fused`
+results. In the fused noisy run, a block with no sampled errors uses its
+unitary; otherwise it replays its original gates and applies errors at their
+sites. The simulator also reports `tqsim noisy` and `tqsim noisy_fused`.
+Both use a shot plan made from the original gates. The fused TQSim benchmark
+compiles each planned gate range separately, preserving the state reuse
+boundaries. Planning and fusion happen before the simulation timers start.
 
 Fusion may move diagonal gates between blocks. The fused noisy run follows
 that reordered gate sequence, so its noise trajectories need not match the
