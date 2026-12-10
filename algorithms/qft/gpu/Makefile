@@ -23,8 +23,11 @@ KERNEL_LIB := vortex2
 SRCS := $(GPU_DIR)/main.cpp \
     $(GPU_DIR)/sim.cpp \
     $(PROJECT_ROOT)/algorithms/qft/cpu/gate.cpp \
+    $(PROJECT_ROOT)/algorithms/qft/cpu/noise.cpp \
     $(PROJECT_ROOT)/shared/qasm_loader.cpp \
-    $(PROJECT_ROOT)/shared/quantum_types.cpp
+    $(PROJECT_ROOT)/shared/fusion.cpp \
+    $(PROJECT_ROOT)/shared/quantum_types.cpp \
+    $(PROJECT_ROOT)/tqsim/subcircuit.cpp
 
 VX_SRCS := $(GPU_DIR)/gate_kernel.cpp
 
@@ -32,7 +35,9 @@ HDRS := $(wildcard $(GPU_DIR)/*.h) \
     $(PROJECT_ROOT)/shared/quantum_types.h \
     $(PROJECT_ROOT)/shared/gate_types.h \
     $(PROJECT_ROOT)/shared/qasm_loader.h \
-    $(PROJECT_ROOT)/algorithms/qft/cpu/gate.h
+    $(PROJECT_ROOT)/algorithms/qft/cpu/gate.h \
+    $(PROJECT_ROOT)/algorithms/qft/cpu/noise.h \
+    $(PROJECT_ROOT)/tqsim/subcircuit.h
 
 VX_HDRS := $(GPU_DIR)/common.h \
     $(PROJECT_ROOT)/shared/quantum_types.h
