@@ -98,7 +98,6 @@ int main(int argc, char** argv) {
     QftSimulator sim(gen_all_zero_state(qubits), rng);
     auto result = benchmark_ideal(sim, shots, qubits, gates);
     std::cout << "ideal elapsed time: " << result.elapsed_time_ns << "ns\n";
-    std::cout << std::setprecision(12);
     std::cout << "ideal state fidelity: "
               << fidelity(reference_state, result.states.front()) << '\n';
     std::cout << "ideal frequencies" << '\n';
