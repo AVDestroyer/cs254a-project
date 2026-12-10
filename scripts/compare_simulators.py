@@ -26,5 +26,9 @@ for label in ("circuit path", "circuit qubits", "gate count", "shots"):
 
 print(f"CPU ideal elapsed time (host): {value(cpu_output, 'ideal elapsed time')}")
 print(f"GPU ideal elapsed time (SimX host): {value(gpu_output, 'ideal elapsed time')}")
+print(f"GPU ideal device cycles: {value(gpu_output, 'ideal device cycles')}")
+print(
+    f"GPU ideal modeled device time: {value(gpu_output, 'ideal modeled device time')}"
+)
 print(f"CPU ideal state fidelity: {value(cpu_output, 'ideal state fidelity')}")
-print(f"GPU ideal state fidelity vs CPU: {value(gpu_output, 'ideal state fidelity')}")
+print(f"GPU ideal state fidelity: {value(gpu_output, 'ideal state fidelity')}")

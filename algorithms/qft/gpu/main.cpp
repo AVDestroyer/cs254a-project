@@ -98,7 +98,12 @@ int main(int argc, char** argv) {
     QftSimulator sim(gen_all_zero_state(qubits), rng);
     auto result = benchmark_ideal(sim, shots, qubits, gates);
     std::cout << "ideal elapsed time: " << result.elapsed_time_ns << "ns\n";
-    std::cout << std::setprecision(12);
+    if (sim.device_clock_mhz() == 0)
+        throw std::runtime_error("Vortex reported a zero device clock");
+    std::cout << "ideal device cycles: " << sim.last_device_cycles() << '\n';
+    std::cout << "ideal modeled device time: "
+              << (static_cast<double>(sim.last_device_cycles()) * 1000.0 /
+                  sim.device_clock_mhz()) << "ns\n";
     std::cout << "ideal state fidelity: "
               << fidelity(reference_state, result.states.front()) << '\n';
     std::cout << "ideal frequencies" << '\n';

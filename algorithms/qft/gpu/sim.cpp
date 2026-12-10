@@ -1,10 +1,12 @@
 #include <vortex2.h>
+#include <VX_types.h>
 
 #include "sim.h"
 #include "common.h"
 #include "../../../shared/quantum_types.h"
 
 #include <iostream>
+#include <algorithm>
 #include <string>
 #include <stdexcept>
 #include <limits>
@@ -52,6 +54,9 @@ QftSimulator::QftSimulator(state_t initial_state, std::mt19937 &rng)
     try
     {
         vortex_check(vx_device_open(0, &dev), "vx_device_open");
+        vortex_check(vx_device_query(dev, VX_CAPS_CLOCK_RATE,
+                                     &device_clock_mhz_),
+                     "query device clock");
         uint64_t threads_per_warp = 0;
         uint64_t warps_per_core = 0;
         vortex_check(
@@ -175,6 +180,7 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
     uint64_t shots, const gate_list_t &gates)
 {
     std::vector<cpu_sim_stats> results = {};
+    last_device_cycles_ = 0;
 
     if (shots != 0)
     {
@@ -268,6 +274,18 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
                              queue, states_buffer, 0, packed_states.data(),
                              buffer_bytes, 0, nullptr, nullptr),
                          "vx_enqueue_write");
+            vortex_check(vx_queue_finish(queue, VX_TIMEOUT_INFINITE),
+                         "vx_queue_finish after state upload");
+
+            uint64_t num_cores = 0;
+            vortex_check(vx_device_query(dev, VX_CAPS_NUM_CORES, &num_cores),
+                         "query core count");
+            std::vector<uint64_t> cycles_before(num_cores);
+            for (uint32_t core = 0; core < num_cores; ++core)
+                vortex_check(vx_device_mpm_query(
+                                 dev, VX_DCR_MPM_CLASS_BASE, VX_CSR_MCYCLE,
+                                 core, &cycles_before[core]),
+                             "query start cycles");
 
             constexpr double inv_sqrt2 = 0.7071067811865475244;
 
@@ -325,6 +343,19 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
 
             vortex_check(vx_queue_finish(queue, VX_TIMEOUT_INFINITE),
                          "vx_queue_finish");
+
+            for (uint32_t core = 0; core < num_cores; ++core)
+            {
+                uint64_t cycles_after = 0;
+                vortex_check(vx_device_mpm_query(
+                                 dev, VX_DCR_MPM_CLASS_BASE, VX_CSR_MCYCLE,
+                                 core, &cycles_after),
+                             "query end cycles");
+                if (cycles_after < cycles_before[core])
+                    throw std::runtime_error("device cycle counter decreased");
+                last_device_cycles_ = std::max(
+                    last_device_cycles_, cycles_after - cycles_before[core]);
+            }
 
             vortex_check(vx_enqueue_read(
                              queue, packed_states.data(), states_buffer, 0,

@@ -24,8 +24,9 @@ make gpu
 
 The GPU build produces `build/gpu_sim` and `build/kernel.vxbin`. Run the GPU
 program from the repository root so it can find the kernel binary. Its
-`ideal elapsed time` is host wall time around the Vortex run, not modeled
-device time.
+`ideal elapsed time` is host wall time around the Vortex run. The GPU also
+reports device cycles and modeled device time, using the maximum per-core
+cycle delta across the kernel launches and the configured device clock.
 
 Run the same one-shot ideal circuit on both backends with a fixed sampling
 seed:

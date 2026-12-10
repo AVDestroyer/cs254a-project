@@ -217,7 +217,6 @@ int main(int argc, char** argv)
     std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
     state_t ideal_final_state = std::move(ideal_results.states.front());
     ideal_results.states.clear();
-    std::cout << std::setprecision(12);
     std::cout << "ideal state fidelity: "
               << fidelity(reference_state, ideal_final_state) << '\n';
 

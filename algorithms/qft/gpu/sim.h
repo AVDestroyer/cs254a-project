@@ -25,6 +25,8 @@ public:
 
     std::vector<cpu_sim_stats> run_ideal(
         std::uint64_t shots, const gate_list_t& gates);
+    std::uint64_t last_device_cycles() const { return last_device_cycles_; }
+    std::uint64_t device_clock_mhz() const { return device_clock_mhz_; }
 
 private:
     const state_t starting_state;
@@ -43,6 +45,8 @@ private:
     std::uint64_t state_size = 0;
     std::uint32_t qubit_count = 0;
     std::uint32_t block_size = 0;
+    std::uint64_t last_device_cycles_ = 0;
+    std::uint64_t device_clock_mhz_ = 0;
 };
 
 #endif
