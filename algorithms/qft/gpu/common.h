@@ -2,8 +2,12 @@
 #define QUANTUM_SIMULATOR_GPU_COMMON_H
 #include <stdint.h>
 
+// The configured Vortex core has 16 resident lanes. They cooperate on one shot.
+constexpr uint32_t lanes_per_shot = 16;
+
 struct u1_batch_arg_t {
     uint64_t states_addr;
+    uint64_t mask_addr;
     uint32_t qubit_count;
     uint32_t thread_count;
     uint32_t target;
@@ -13,6 +17,7 @@ struct u1_batch_arg_t {
 
 struct u2_batch_arg_t {
     uint64_t states_addr;
+    uint64_t mask_addr;
     uint32_t qubit_count;
     uint32_t thread_count;
     uint32_t target;
@@ -26,10 +31,22 @@ struct u2_batch_arg_t {
 
 struct cx_batch_arg_t {
     uint64_t states_addr;
+    uint64_t mask_addr;
     uint32_t qubit_count;
     uint32_t thread_count;
     uint32_t control;
     uint32_t target;
+};
+
+struct unitary_batch_arg_t {
+    uint64_t states_addr;
+    uint64_t mask_addr;
+    uint64_t matrix_addr;
+    uint32_t qubit_count;
+    uint32_t thread_count;
+    uint32_t width;
+    uint32_t diagonal;
+    uint32_t qubits[32];
 };
 
 #endif // QUANTUM_SIMULATOR_GPU_COMMON_H

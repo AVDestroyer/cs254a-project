@@ -2,8 +2,8 @@
 
 This repository has a C++ CPU simulator and a Vortex GPU simulator for the
 10-qubit QFT circuit in `shared/qft_n10.qasm`. The CPU program runs ideal,
-noisy, fused, and TQSim benchmarks. The GPU program currently runs the ideal
-unfused circuit, with one GPU thread per shot.
+noisy, fused, and TQSim benchmarks. The GPU program runs ideal unfused and
+fused circuits by default. `--noise` also runs noisy and TQSim simulations.
 
 ## Build and run
 
@@ -24,8 +24,9 @@ make gpu
 
 The GPU build produces `build/gpu_sim` and `build/kernel.vxbin`. Run the GPU
 program from the repository root so it can find the kernel binary. Its
-`ideal elapsed time` is host wall time around the Vortex run, not modeled
-device time.
+`ideal elapsed time` is host wall time around the Vortex run. The GPU also
+reports device cycles and modeled device time, using the maximum per-core
+cycle delta across the kernel launches and the configured device clock.
 
 Run the same one-shot ideal circuit on both backends with a fixed sampling
 seed:
@@ -35,6 +36,12 @@ seed:
 ./build/gpu_sim --shots=1 --seed=7
 python3 scripts/compare_simulators.py
 ```
+
+Add `--noise` to the GPU command or comparison script to run noisy and TQSim
+benchmarks, both unfused and fused. The host samples errors for each shot.
+Shots with no errors run in a GPU batch; masked shots with errors run through
+the original gates and noise operations on the CPU. TQSim reuses statevectors
+at subcircuit boundaries on the host and batches shots in its final subcircuit.
 
 Both executables accept `--qasm=PATH`, `--shots=N`, and `--seed=N`. The
 comparison script also accepts an optional QASM path.
@@ -61,8 +68,8 @@ original noisy circuit exactly.
 ## Source layout
 
 - `algorithms/qft/cpu/`: CPU gates, noise, and benchmarks.
-- `algorithms/qft/gpu/gate_kernel.cpp`: the Vortex U1, U2, and CX kernels.
+- `algorithms/qft/gpu/gate_kernel.cpp`: the Vortex U1, U2, CX, and fused-unitary kernels.
 - `algorithms/qft/gpu/main.cpp` and `sim.cpp`: GPU host program and launcher.
 - `shared/`: QASM loader, gate types, fusion, and statevector types.
 - `tqsim/`: CPU subcircuit and shot-count planner.
-- `scripts/compare_simulators.py`: CPU and GPU ideal comparison.
+- `scripts/compare_simulators.py`: CPU and GPU ideal and noisy comparisons.

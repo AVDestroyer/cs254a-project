@@ -73,6 +73,8 @@ public:
     std::unique_ptr<Gate> clone_with_qubits(
         std::vector<std::uint32_t> qubits) const override;
     const gate_list_t& components() const { return components_; }
+    const unitary_t& unitary() const { return unitary_; }
+    const state_t& diagonal() const { return diagonal_; }
 
 private:
     unitary_t unitary_;
