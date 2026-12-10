@@ -1,9 +1,9 @@
 # QFT simulation
 
-This repository has a C++ CPU simulator and a Vortex GPU prototype for the
-10-qubit QFT circuit. The CPU program runs ideal, noisy, and TQSim simulations.
-The GPU program currently runs the ideal circuit with one GPU thread per shot.
-Each thread applies the gates to its own statevector.
+This repository has a C++ CPU simulator and a Vortex GPU simulator for the
+10-qubit QFT circuit in `shared/qft_n10.qasm`. The CPU program runs ideal,
+noisy, fused, and TQSim benchmarks. The GPU program currently runs the ideal
+unfused circuit, with one GPU thread per shot.
 
 ## Build and run
 
@@ -22,17 +22,47 @@ make gpu
 ./build/gpu_sim
 ```
 
-The GPU build produces `build/gpu_sim` and `build/kernel.vxbin`. Run the program
-from the repository root so it can find the kernel binary. Its current
-`ideal elapsed time` is host wall time around the Vortex run; it is not
-modeled device time. The GPU program does not yet run the CPU noise or TQSim
-paths.
+The GPU build produces `build/gpu_sim` and `build/kernel.vxbin`. Run the GPU
+program from the repository root so it can find the kernel binary. Its
+`ideal elapsed time` is host wall time around the Vortex run, not modeled
+device time.
+
+Run the same one-shot ideal circuit on both backends with a fixed sampling
+seed:
+
+```bash
+./build/cpu_sim --ideal-only --shots=1 --seed=7
+./build/gpu_sim --shots=1 --seed=7
+python3 scripts/compare_simulators.py
+```
+
+Both executables accept `--qasm=PATH`, `--shots=N`, and `--seed=N`. The
+comparison script also accepts an optional QASM path.
+
+The CPU default remains 32,000 shots and runs the noise and fusion benchmarks;
+the GPU default is one ideal shot. Both ideal runs report qubit count, gate
+count, shots, elapsed host time, sampled frequencies, and state fidelity.
+The CPU fidelity compares its benchmark state to a separately applied CPU
+reference. The GPU fidelity compares its final statevector to that same CPU
+reference. The GPU uses float amplitudes, so a small numerical difference is
+expected.
+
+Both programs load the original QASM gates. The CPU fused benchmarks call
+`fuse_gates` with `k_max = 3` before their simulation timers start. Fusion
+creates `UnitaryGate` objects and an original-to-block mapping in memory.
+The fused noisy run uses the fused unitary when no error occurs in its block;
+otherwise it replays the original gates with errors at their gate sites.
+The CPU TQSim benchmarks plan subcircuits from the original gate sequence.
+
+Fusion may move diagonal gates between blocks. The fused noisy run follows
+that reordered sequence, so its noise trajectories need not match the
+original noisy circuit exactly.
 
 ## Source layout
 
-- `algorithms/qft/cpu/`: CPU gate implementations, noise, and benchmarks.
-- `algorithms/qft/gpu/gate_kernel.cpp`: the only current Vortex kernel source.
+- `algorithms/qft/cpu/`: CPU gates, noise, and benchmarks.
+- `algorithms/qft/gpu/gate_kernel.cpp`: the Vortex U1, U2, and CX kernels.
 - `algorithms/qft/gpu/main.cpp` and `sim.cpp`: GPU host program and launcher.
-- `shared/`: circuit gate types and statevector types.
+- `shared/`: QASM loader, gate types, fusion, and statevector types.
 - `tqsim/`: CPU subcircuit and shot-count planner.
-- `scripts/setup-vortex.sh`: Vortex toolchain setup.
+- `scripts/compare_simulators.py`: CPU and GPU ideal comparison.

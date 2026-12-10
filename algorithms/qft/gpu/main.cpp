@@ -1,318 +1,108 @@
 #include "sim.h"
-#include "../../../shared/gate_types.h"
+#include "../../../shared/qasm_loader.h"
+
+#include <chrono>
+#include <cstdint>
+#include <iomanip>
 #include <iostream>
 #include <random>
-#include <chrono>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
-constexpr std::uint32_t qubit_count = 10;
-// QFT gate sequence for an all-zero initial state.
-const std::vector<Gate> gates{
-    {GateType::U2, {0.0, 3.141592653589793}, {0}},
-    {GateType::U2, {0.0, 3.141592653589793}, {2}},
-    {GateType::U2, {0.0, 3.141592653589793}, {4}},
-    {GateType::U2, {0.0, 3.141592653589793}, {7}},
-    {GateType::U2, {0.0, 3.141592653589793}, {8}},
-    {GateType::U1, {0.7853981633974483}, {9}},
-    {GateType::CX, {}, {9, 8}},
-    {GateType::U1, {-0.7853981633974483}, {8}},
-    {GateType::CX, {}, {9, 8}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {8}},
-    {GateType::U1, {0.39269908169872414}, {9}},
-    {GateType::CX, {}, {9, 7}},
-    {GateType::U1, {-0.39269908169872414}, {7}},
-    {GateType::CX, {}, {9, 7}},
-    {GateType::U1, {0.39269908169872414}, {7}},
-    {GateType::CX, {}, {8, 7}},
-    {GateType::U1, {-0.7853981633974483}, {7}},
-    {GateType::CX, {}, {8, 7}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {7}},
-    {GateType::U1, {0.39269908169872414}, {8}},
-    {GateType::U1, {0.19634954084936207}, {9}},
-    {GateType::CX, {}, {9, 6}},
-    {GateType::U1, {-0.19634954084936207}, {6}},
-    {GateType::CX, {}, {9, 6}},
-    {GateType::U1, {0.19634954084936207}, {6}},
-    {GateType::CX, {}, {8, 6}},
-    {GateType::U1, {-0.39269908169872414}, {6}},
-    {GateType::CX, {}, {8, 6}},
-    {GateType::U1, {0.39269908169872414}, {6}},
-    {GateType::CX, {}, {7, 6}},
-    {GateType::U1, {-0.7853981633974483}, {6}},
-    {GateType::CX, {}, {7, 6}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {6}},
-    {GateType::U1, {0.39269908169872414}, {7}},
-    {GateType::U1, {0.19634954084936207}, {8}},
-    {GateType::U1, {0.09817477042468103}, {9}},
-    {GateType::CX, {}, {9, 5}},
-    {GateType::U1, {-0.09817477042468103}, {5}},
-    {GateType::CX, {}, {9, 5}},
-    {GateType::U1, {0.09817477042468103}, {5}},
-    {GateType::CX, {}, {8, 5}},
-    {GateType::U1, {-0.19634954084936207}, {5}},
-    {GateType::CX, {}, {8, 5}},
-    {GateType::U1, {0.19634954084936207}, {5}},
-    {GateType::CX, {}, {7, 5}},
-    {GateType::U1, {-0.39269908169872414}, {5}},
-    {GateType::CX, {}, {7, 5}},
-    {GateType::U1, {0.39269908169872414}, {5}},
-    {GateType::CX, {}, {6, 5}},
-    {GateType::U1, {-0.7853981633974483}, {5}},
-    {GateType::CX, {}, {6, 5}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {5}},
-    {GateType::U1, {0.39269908169872414}, {6}},
-    {GateType::U1, {0.19634954084936207}, {7}},
-    {GateType::U1, {0.09817477042468103}, {8}},
-    {GateType::U1, {0.04908738521234052}, {9}},
-    {GateType::CX, {}, {9, 4}},
-    {GateType::U1, {-0.04908738521234052}, {4}},
-    {GateType::CX, {}, {9, 4}},
-    {GateType::U1, {0.04908738521234052}, {4}},
-    {GateType::CX, {}, {8, 4}},
-    {GateType::U1, {-0.09817477042468103}, {4}},
-    {GateType::CX, {}, {8, 4}},
-    {GateType::U1, {0.09817477042468103}, {4}},
-    {GateType::CX, {}, {7, 4}},
-    {GateType::U1, {-0.19634954084936207}, {4}},
-    {GateType::CX, {}, {7, 4}},
-    {GateType::U1, {0.19634954084936207}, {4}},
-    {GateType::CX, {}, {6, 4}},
-    {GateType::U1, {-0.39269908169872414}, {4}},
-    {GateType::CX, {}, {6, 4}},
-    {GateType::U1, {0.39269908169872414}, {4}},
-    {GateType::CX, {}, {5, 4}},
-    {GateType::U1, {-0.7853981633974483}, {4}},
-    {GateType::CX, {}, {5, 4}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {4}},
-    {GateType::U1, {0.39269908169872414}, {5}},
-    {GateType::U1, {0.19634954084936207}, {6}},
-    {GateType::U1, {0.09817477042468103}, {7}},
-    {GateType::U1, {0.04908738521234052}, {8}},
-    {GateType::U1, {0.02454369260617026}, {9}},
-    {GateType::CX, {}, {9, 3}},
-    {GateType::U1, {-0.02454369260617026}, {3}},
-    {GateType::CX, {}, {9, 3}},
-    {GateType::U1, {0.02454369260617026}, {3}},
-    {GateType::CX, {}, {8, 3}},
-    {GateType::U1, {-0.04908738521234052}, {3}},
-    {GateType::CX, {}, {8, 3}},
-    {GateType::U1, {0.04908738521234052}, {3}},
-    {GateType::CX, {}, {7, 3}},
-    {GateType::U1, {-0.09817477042468103}, {3}},
-    {GateType::CX, {}, {7, 3}},
-    {GateType::U1, {0.09817477042468103}, {3}},
-    {GateType::CX, {}, {6, 3}},
-    {GateType::U1, {-0.19634954084936207}, {3}},
-    {GateType::CX, {}, {6, 3}},
-    {GateType::U1, {0.19634954084936207}, {3}},
-    {GateType::CX, {}, {5, 3}},
-    {GateType::U1, {-0.39269908169872414}, {3}},
-    {GateType::CX, {}, {5, 3}},
-    {GateType::U1, {0.39269908169872414}, {3}},
-    {GateType::CX, {}, {4, 3}},
-    {GateType::U1, {-0.7853981633974483}, {3}},
-    {GateType::CX, {}, {4, 3}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {3}},
-    {GateType::U1, {0.39269908169872414}, {4}},
-    {GateType::U1, {0.19634954084936207}, {5}},
-    {GateType::U1, {0.09817477042468103}, {6}},
-    {GateType::U1, {0.04908738521234052}, {7}},
-    {GateType::U1, {0.02454369260617026}, {8}},
-    {GateType::U1, {0.01227184630308513}, {9}},
-    {GateType::CX, {}, {9, 2}},
-    {GateType::U1, {-0.01227184630308513}, {2}},
-    {GateType::CX, {}, {9, 2}},
-    {GateType::U1, {0.01227184630308513}, {2}},
-    {GateType::CX, {}, {8, 2}},
-    {GateType::U1, {-0.02454369260617026}, {2}},
-    {GateType::CX, {}, {8, 2}},
-    {GateType::U1, {0.02454369260617026}, {2}},
-    {GateType::CX, {}, {7, 2}},
-    {GateType::U1, {-0.04908738521234052}, {2}},
-    {GateType::CX, {}, {7, 2}},
-    {GateType::U1, {0.04908738521234052}, {2}},
-    {GateType::CX, {}, {6, 2}},
-    {GateType::U1, {-0.09817477042468103}, {2}},
-    {GateType::CX, {}, {6, 2}},
-    {GateType::U1, {0.09817477042468103}, {2}},
-    {GateType::CX, {}, {5, 2}},
-    {GateType::U1, {-0.19634954084936207}, {2}},
-    {GateType::CX, {}, {5, 2}},
-    {GateType::U1, {0.19634954084936207}, {2}},
-    {GateType::CX, {}, {4, 2}},
-    {GateType::U1, {-0.39269908169872414}, {2}},
-    {GateType::CX, {}, {4, 2}},
-    {GateType::U1, {0.39269908169872414}, {2}},
-    {GateType::CX, {}, {3, 2}},
-    {GateType::U1, {-0.7853981633974483}, {2}},
-    {GateType::CX, {}, {3, 2}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {2}},
-    {GateType::U1, {0.39269908169872414}, {3}},
-    {GateType::U1, {0.19634954084936207}, {4}},
-    {GateType::U1, {0.09817477042468103}, {5}},
-    {GateType::U1, {0.04908738521234052}, {6}},
-    {GateType::U1, {0.02454369260617026}, {7}},
-    {GateType::U1, {0.01227184630308513}, {8}},
-    {GateType::U1, {0.006135923151542565}, {9}},
-    {GateType::CX, {}, {9, 1}},
-    {GateType::U1, {-0.006135923151542565}, {1}},
-    {GateType::CX, {}, {9, 1}},
-    {GateType::U1, {0.006135923151542565}, {1}},
-    {GateType::CX, {}, {8, 1}},
-    {GateType::U1, {-0.01227184630308513}, {1}},
-    {GateType::CX, {}, {8, 1}},
-    {GateType::U1, {0.01227184630308513}, {1}},
-    {GateType::CX, {}, {7, 1}},
-    {GateType::U1, {-0.02454369260617026}, {1}},
-    {GateType::CX, {}, {7, 1}},
-    {GateType::U1, {0.02454369260617026}, {1}},
-    {GateType::CX, {}, {6, 1}},
-    {GateType::U1, {-0.04908738521234052}, {1}},
-    {GateType::CX, {}, {6, 1}},
-    {GateType::U1, {0.04908738521234052}, {1}},
-    {GateType::CX, {}, {5, 1}},
-    {GateType::U1, {-0.09817477042468103}, {1}},
-    {GateType::CX, {}, {5, 1}},
-    {GateType::U1, {0.09817477042468103}, {1}},
-    {GateType::CX, {}, {4, 1}},
-    {GateType::U1, {-0.19634954084936207}, {1}},
-    {GateType::CX, {}, {4, 1}},
-    {GateType::U1, {0.19634954084936207}, {1}},
-    {GateType::CX, {}, {3, 1}},
-    {GateType::U1, {-0.39269908169872414}, {1}},
-    {GateType::CX, {}, {3, 1}},
-    {GateType::U1, {0.39269908169872414}, {1}},
-    {GateType::CX, {}, {2, 1}},
-    {GateType::U1, {-0.7853981633974483}, {1}},
-    {GateType::CX, {}, {2, 1}},
-    {GateType::U2, {0.7853981633974483, -2.356194490192345}, {1}},
-    {GateType::U1, {0.39269908169872414}, {2}},
-    {GateType::U1, {0.19634954084936207}, {3}},
-    {GateType::U1, {0.09817477042468103}, {4}},
-    {GateType::U1, {0.04908738521234052}, {5}},
-    {GateType::U1, {0.02454369260617026}, {6}},
-    {GateType::U1, {0.01227184630308513}, {7}},
-    {GateType::U1, {0.006135923151542565}, {8}},
-    {GateType::U1, {0.0030679615757712823}, {9}},
-    {GateType::CX, {}, {9, 0}},
-    {GateType::U1, {-0.0030679615757712823}, {0}},
-    {GateType::CX, {}, {9, 0}},
-    {GateType::U1, {0.0030679615757712823}, {0}},
-    {GateType::CX, {}, {8, 0}},
-    {GateType::U1, {-0.006135923151542565}, {0}},
-    {GateType::CX, {}, {8, 0}},
-    {GateType::U1, {0.006135923151542565}, {0}},
-    {GateType::CX, {}, {7, 0}},
-    {GateType::U1, {-0.01227184630308513}, {0}},
-    {GateType::CX, {}, {7, 0}},
-    {GateType::U1, {0.01227184630308513}, {0}},
-    {GateType::CX, {}, {6, 0}},
-    {GateType::U1, {-0.02454369260617026}, {0}},
-    {GateType::CX, {}, {6, 0}},
-    {GateType::U1, {0.02454369260617026}, {0}},
-    {GateType::CX, {}, {5, 0}},
-    {GateType::U1, {-0.04908738521234052}, {0}},
-    {GateType::CX, {}, {5, 0}},
-    {GateType::U1, {0.04908738521234052}, {0}},
-    {GateType::CX, {}, {4, 0}},
-    {GateType::U1, {-0.09817477042468103}, {0}},
-    {GateType::CX, {}, {4, 0}},
-    {GateType::U1, {0.09817477042468103}, {0}},
-    {GateType::CX, {}, {3, 0}},
-    {GateType::U1, {-0.19634954084936207}, {0}},
-    {GateType::CX, {}, {3, 0}},
-    {GateType::U1, {0.19634954084936207}, {0}},
-    {GateType::CX, {}, {2, 0}},
-    {GateType::U1, {-0.39269908169872414}, {0}},
-    {GateType::CX, {}, {2, 0}},
-    {GateType::U1, {0.39269908169872414}, {0}},
-    {GateType::CX, {}, {1, 0}},
-    {GateType::U1, {-0.7853981633974483}, {0}},
-    {GateType::CX, {}, {1, 0}},
-    {GateType::U2, {0.0, -2.356194490192345}, {0}},
-    {GateType::CX, {}, {0, 9}},
-    {GateType::CX, {}, {1, 8}},
-    {GateType::CX, {}, {2, 7}},
-    {GateType::CX, {}, {3, 6}},
-    {GateType::CX, {}, {4, 5}},
-    {GateType::CX, {}, {5, 4}},
-    {GateType::CX, {}, {4, 5}},
-    {GateType::CX, {}, {6, 3}},
-    {GateType::CX, {}, {3, 6}},
-    {GateType::CX, {}, {7, 2}},
-    {GateType::CX, {}, {2, 7}},
-    {GateType::CX, {}, {8, 1}},
-    {GateType::CX, {}, {1, 8}},
-    {GateType::CX, {}, {9, 0}},
-    {GateType::CX, {}, {0, 9}},
-};
-
-struct benchmark_result
-{
-    std::vector<uint64_t> state_frequencies;
+struct benchmark_result {
+    std::vector<std::uint64_t> state_frequencies;
+    std::vector<state_t> states;
     double elapsed_time_ns;
 };
 
-// state_t gen_start_states(uint64_t qubits, uint32_t seed = 0x254a2026u) {
-//     state_t state(1u << qubits);
-//     std::mt19937 engine(seed);
-//     std::uniform_int_distribution<int> value(-1000, 1000);
-//     double norm = 0.0;
-//     for (complex_t& amplitude : state) {
-//         amplitude.real = static_cast<float>(value(engine));
-//         amplitude.imag = static_cast<float>(value(engine));
-//         norm += static_cast<double>(amplitude.real) * amplitude.real +
-//                 static_cast<double>(amplitude.imag) * amplitude.imag;
-//     }
-//     const float scale = static_cast<float>(1.0 / std::sqrt(norm));
-//     for (complex_t& amplitude : state) {
-//         amplitude.real *= scale;
-//         amplitude.imag *= scale;
-//     }
-//     return state;
-// }
-
-state32_t gen_all_zero_state(uint64_t qubits)
-{
-    state32_t state(1u << qubits);
-    state[0].real = 1;
+state_t gen_all_zero_state(std::uint32_t qubits) {
+    state_t state(std::size_t{1} << qubits, {0.0, 0.0});
+    state[0].real = 1.0;
     return state;
 }
 
-benchmark_result benchmark_ideal(QftSimulator sim, uint64_t shots)
-{
-    benchmark_result result = {std::vector<uint64_t>(1 << qubit_count, 0), 0};
+double fidelity(const state_t& ideal, const state_t& actual) {
+    if (ideal.size() != actual.size() || ideal.empty())
+        throw std::invalid_argument("statevectors must have the same nonzero length");
+    long double overlap_real = 0.0;
+    long double overlap_imag = 0.0;
+    long double ideal_norm = 0.0;
+    long double actual_norm = 0.0;
+    for (std::size_t i = 0; i < ideal.size(); ++i) {
+        const auto& a = ideal[i];
+        const auto& b = actual[i];
+        overlap_real += a.real * b.real + a.imag * b.imag;
+        overlap_imag += a.real * b.imag - a.imag * b.real;
+        ideal_norm += a.real * a.real + a.imag * a.imag;
+        actual_norm += b.real * b.real + b.imag * b.imag;
+    }
+    return static_cast<double>(
+        (overlap_real * overlap_real + overlap_imag * overlap_imag) /
+        (ideal_norm * actual_norm));
+}
 
-    auto start = std::chrono::high_resolution_clock::now();
-    std::vector<cpu_sim_stats> sim_results = sim.run_ideal(shots, gates);
-    auto end = std::chrono::high_resolution_clock::now();
-    result.elapsed_time_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
-
-    for (const auto &shot_stats : sim_results)
-    {
-        result.state_frequencies[shot_stats.state_index] += 1;
+benchmark_result benchmark_ideal(QftSimulator& sim, std::uint64_t shots,
+                                 std::uint32_t qubits, const gate_list_t& gates) {
+    benchmark_result result{
+        std::vector<std::uint64_t>(std::size_t{1} << qubits, 0), {}, 0.0};
+    const auto start = std::chrono::high_resolution_clock::now();
+    auto sim_results = sim.run_ideal(shots, gates);
+    const auto end = std::chrono::high_resolution_clock::now();
+    result.elapsed_time_ns =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
+    result.states.reserve(sim_results.size());
+    for (auto& shot : sim_results) {
+        ++result.state_frequencies.at(shot.state_index);
+        result.states.push_back(std::move(shot.final_state));
     }
     return result;
 }
 
-int main()
-{
-    constexpr uint64_t shots = 1;
-    std::mt19937 rng = []
-    {
+int main(int argc, char** argv) {
+    std::uint64_t shots = 1;
+    std::string qasm_path = "shared/qft_n10.qasm";
+    std::mt19937 rng = [] {
         std::random_device rd;
         std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};
         return std::mt19937(seq);
     }();
-
-    std::cout << "simulating " << shots << " shots" << std::endl;
-    benchmark_result ideal_results = benchmark_ideal(QftSimulator(gen_all_zero_state(qubit_count), rng), shots);
-    std::cout << "ideal elapsed time: " << ideal_results.elapsed_time_ns << "ns" << std::endl;
-
-    std::cout << "ideal frequencies" << std::endl;
-    for (const auto &freq : ideal_results.state_frequencies)
-    {
-        std::cout << freq << " ";
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg.rfind("--shots=", 0) == 0)
+            shots = std::stoull(arg.substr(8));
+        else if (arg.rfind("--qasm=", 0) == 0)
+            qasm_path = arg.substr(7);
+        else if (arg.rfind("--seed=", 0) == 0)
+            rng.seed(static_cast<std::mt19937::result_type>(
+                std::stoul(arg.substr(7))));
+        else
+            throw std::invalid_argument("unknown option: " + arg);
     }
-    std::cout << std::endl;
-    return 0;
+    if (shots == 0)
+        throw std::invalid_argument("shots must be positive");
+
+    QasmCircuit circuit = load_qasm(qasm_path);
+    const auto qubits = circuit.qubits;
+    const auto& gates = circuit.gates;
+    state_t reference_state = gen_all_zero_state(qubits);
+    for (const auto& gate : gates)
+        gate->apply(reference_state);
+
+    std::cout << "circuit path: " << qasm_path << '\n';
+    std::cout << "circuit qubits: " << qubits << '\n';
+    std::cout << "gate count: " << gates.size() << '\n';
+    std::cout << "shots: " << shots << '\n';
+
+    QftSimulator sim(gen_all_zero_state(qubits), rng);
+    auto result = benchmark_ideal(sim, shots, qubits, gates);
+    std::cout << "ideal elapsed time: " << result.elapsed_time_ns << "ns\n";
+    std::cout << std::setprecision(12);
+    std::cout << "ideal state fidelity: "
+              << fidelity(reference_state, result.states.front()) << '\n';
+    std::cout << "ideal frequencies" << '\n';
+    for (const auto count : result.state_frequencies)
+        std::cout << count << ' ';
+    std::cout << '\n';
 }

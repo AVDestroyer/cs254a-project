@@ -6,31 +6,29 @@
 #include "../../../shared/quantum_types.h"
 #include "../../../shared/gate_types.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <random>
 #include <vector>
 
-struct cpu_sim_stats
-{
-    uint64_t state_index;
+struct cpu_sim_stats {
+    std::uint64_t state_index;
+    state_t final_state; // Statevector before measurement.
 };
 
-class QftSimulator
-{
+class QftSimulator {
 public:
-    QftSimulator(const state32_t initial_state, std::mt19937 &rng);
+    QftSimulator(state_t initial_state, std::mt19937& rng);
     ~QftSimulator();
 
-    QftSimulator(const QftSimulator &) = delete;
-    QftSimulator &operator=(const QftSimulator &) = delete;
+    QftSimulator(const QftSimulator&) = delete;
+    QftSimulator& operator=(const QftSimulator&) = delete;
 
     std::vector<cpu_sim_stats> run_ideal(
-        uint64_t shots, const std::vector<Gate> &gates);
+        std::uint64_t shots, const gate_list_t& gates);
 
 private:
-    const state32_t starting_state;
-    std::mt19937 &rng;
+    const state_t starting_state;
+    std::mt19937& rng;
 
     vx_device_h dev = nullptr;
     vx_queue_h queue = nullptr;
@@ -41,10 +39,10 @@ private:
     vx_kernel_h cx_kernel = nullptr;
 
     vx_buffer_h states_buffer = nullptr;
-    uint64_t states_buffer_capacity_bytes = 0;
-    uint64_t state_size = 0;
-    uint32_t qubit_count = 0;
-    uint32_t block_size;
+    std::uint64_t states_buffer_capacity_bytes = 0;
+    std::uint64_t state_size = 0;
+    std::uint32_t qubit_count = 0;
+    std::uint32_t block_size = 0;
 };
 
 #endif

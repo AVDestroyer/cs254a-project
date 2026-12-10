@@ -8,7 +8,7 @@ struct SubcircuitConfig {
     uint64_t gate_count;
 };
 std::vector<SubcircuitConfig> computeSubcircuits(
-    const std::vector<Gate>& gates,
+    const gate_list_t& gates,
     uint64_t total_shots,
     double single_error_rate,
     double two_error_rate,

@@ -62,31 +62,50 @@ namespace
 
 namespace noise
 {
-    void depolarizing_1q(state_t &state, double p, std::uint32_t target, std::mt19937 &rng)
+    int sample_depolarizing_1q(double p, std::mt19937 &rng)
     {
         std::uniform_real_distribution<double> prob_dist(0.0, 1.0);
         if (prob_dist(rng) >= p)
         {
-            return;
+            return 0;
         }
 
         // Uniformly choose from {X, Y, Z}
         std::uniform_int_distribution<int> pauli_dist(1, 3);
-        apply_pauli(state, pauli_dist(rng), target);
+        return pauli_dist(rng);
     }
 
-    void depolarizing_2q(state_t &state, double p, std::uint32_t q0, std::uint32_t q1, std::mt19937 &rng)
+    int sample_depolarizing_2q(double p, std::mt19937 &rng)
     {
         std::uniform_real_distribution<double> prob_dist(0.0, 1.0);
         if (prob_dist(rng) >= p)
         {
-            return;
+            return 0;
         }
 
         // Uniformly choose from the 15 non-identity Pauli pairs in {I, X, Y, Z}^2 \ {II}
         std::uniform_int_distribution<int> pauli_dist(1, 15);
-        const int code = pauli_dist(rng);
+        return pauli_dist(rng);
+    }
+
+    void apply_depolarizing_1q(state_t &state, int code, std::uint32_t target)
+    {
+        apply_pauli(state, code, target);
+    }
+
+    void apply_depolarizing_2q(state_t &state, int code, std::uint32_t q0, std::uint32_t q1)
+    {
         apply_pauli(state, code & 3, q0);
         apply_pauli(state, code >> 2, q1);
+    }
+
+    void depolarizing_1q(state_t &state, double p, std::uint32_t target, std::mt19937 &rng)
+    {
+        apply_depolarizing_1q(state, sample_depolarizing_1q(p, rng), target);
+    }
+
+    void depolarizing_2q(state_t &state, double p, std::uint32_t q0, std::uint32_t q1, std::mt19937 &rng)
+    {
+        apply_depolarizing_2q(state, sample_depolarizing_2q(p, rng), q0, q1);
     }
 }

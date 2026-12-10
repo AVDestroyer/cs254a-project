@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <limits>
 #include <cmath>
+#include <utility>
 namespace
 {
     void vortex_check(vx_result_t result, const char *operation)
@@ -22,8 +23,8 @@ namespace
     }
 }
 
-QftSimulator::QftSimulator(state32_t initial_state, std::mt19937 &rng)
-    : starting_state{initial_state}, rng{rng}
+QftSimulator::QftSimulator(state_t initial_state, std::mt19937 &rng)
+    : starting_state{std::move(initial_state)}, rng{rng}
 {
     if (starting_state.empty())
     {
@@ -171,7 +172,7 @@ QftSimulator::~QftSimulator()
 }
 
 std::vector<cpu_sim_stats> QftSimulator::run_ideal(
-    uint64_t shots, const std::vector<Gate> &gates)
+    uint64_t shots, const gate_list_t &gates)
 {
     std::vector<cpu_sim_stats> results = {};
 
@@ -230,8 +231,10 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
             const uint64_t base = shot * state_size;
             for (uint64_t i = 0; i < state_size; ++i)
             {
-                packed_states[static_cast<std::size_t>(base + i)] =
-                    starting_state[static_cast<std::size_t>(i)];
+                const auto &amplitude = starting_state[static_cast<std::size_t>(i)];
+                packed_states[static_cast<std::size_t>(base + i)] = {
+                    static_cast<float>(amplitude.real),
+                    static_cast<float>(amplitude.imag)};
             }
         }
 
@@ -240,8 +243,8 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
                      "vx_buffer_address");
 
         const uint32_t thread_count = static_cast<uint32_t>(shots);
-        const uint32_t grid_size =
-            (thread_count + block_size - 1) / block_size;
+        const uint32_t grid_size = static_cast<uint32_t>(
+            (shots + block_size - 1) / block_size);
 
         auto enqueue_kernel = [&](vx_kernel_h kernel, const auto &args)
         {
@@ -268,51 +271,33 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
 
             constexpr double inv_sqrt2 = 0.7071067811865475244;
 
-            for (const Gate &gate : gates)
+            for (const auto &gate_ptr : gates)
             {
-                switch (gate.type)
-                {
-                case GateType::U1:
-                {
-                    if (gate.params.size() < 1 || gate.args.size() < 1)
-                    {
-                        throw std::invalid_argument("U1 gate has missing arguments");
-                    }
-                    if (gate.args[0] >= qubit_count)
-                    {
-                        throw std::invalid_argument("U1 target qubit is out of range");
-                    }
+                if (!gate_ptr)
+                    throw std::invalid_argument("null gate in circuit");
+                const Gate &gate = *gate_ptr;
+                const auto &qubits = gate.qubits();
 
-                    const double lambda = gate.params[0];
+                if (const auto *u1 = dynamic_cast<const U1Gate *>(&gate))
+                {
+                    if (qubits.size() != 1 || qubits[0] >= qubit_count)
+                        throw std::invalid_argument("U1 target qubit is invalid");
+                    const double lambda = u1->lambda();
                     const u1_batch_arg_t args{
-                        states_addr,
-                        qubit_count,
-                        thread_count,
-                        gate.args[0],
+                        states_addr, qubit_count, thread_count, qubits[0],
                         static_cast<float>(std::cos(lambda)),
                         static_cast<float>(std::sin(lambda))};
                     enqueue_kernel(u1_kernel, args);
-                    break;
                 }
-                case GateType::U2:
+                else if (const auto *u2 = dynamic_cast<const U2Gate *>(&gate))
                 {
-                    if (gate.params.size() < 2 || gate.args.size() < 1)
-                    {
-                        throw std::invalid_argument("U2 gate has missing arguments");
-                    }
-                    if (gate.args[0] >= qubit_count)
-                    {
-                        throw std::invalid_argument("U2 target qubit is out of range");
-                    }
-
-                    const double phi = gate.params[0];
-                    const double lambda = gate.params[1];
+                    if (qubits.size() != 1 || qubits[0] >= qubit_count)
+                        throw std::invalid_argument("U2 target qubit is invalid");
+                    const double phi = u2->phi();
+                    const double lambda = u2->lambda();
                     const double phi_plus_lambda = phi + lambda;
                     const u2_batch_arg_t args{
-                        states_addr,
-                        qubit_count,
-                        thread_count,
-                        gate.args[0],
+                        states_addr, qubit_count, thread_count, qubits[0],
                         static_cast<float>(-std::cos(lambda) * inv_sqrt2),
                         static_cast<float>(-std::sin(lambda) * inv_sqrt2),
                         static_cast<float>(std::cos(phi) * inv_sqrt2),
@@ -320,29 +305,21 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
                         static_cast<float>(std::cos(phi_plus_lambda) * inv_sqrt2),
                         static_cast<float>(std::sin(phi_plus_lambda) * inv_sqrt2)};
                     enqueue_kernel(u2_kernel, args);
-                    break;
                 }
-                case GateType::CX:
+                else if (dynamic_cast<const CXGate *>(&gate))
                 {
-                    if (gate.args.size() < 2)
-                    {
-                        throw std::invalid_argument("CX gate has missing arguments");
-                    }
-                    if (gate.args[0] >= qubit_count ||
-                        gate.args[1] >= qubit_count ||
-                        gate.args[0] == gate.args[1])
-                    {
+                    if (qubits.size() != 2 || qubits[0] >= qubit_count ||
+                        qubits[1] >= qubit_count || qubits[0] == qubits[1])
                         throw std::invalid_argument("CX qubits are invalid");
-                    }
-
                     const cx_batch_arg_t args{
                         states_addr, qubit_count, thread_count,
-                        gate.args[0], gate.args[1]};
+                        qubits[0], qubits[1]};
                     enqueue_kernel(cx_kernel, args);
-                    break;
                 }
-                default:
-                    throw std::runtime_error("Unrecognized gate type");
+                else
+                {
+                    throw std::invalid_argument(
+                        "GPU ideal simulation supports only unfused U1, U2, and CX gates");
                 }
             }
 
@@ -356,9 +333,9 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
             vortex_check(vx_queue_finish(queue, VX_TIMEOUT_INFINITE),
                          "vx_queue_finish after state readback");
 
-            state_t sampled_state(static_cast<std::size_t>(state_size));
             for (uint64_t shot = 0; shot < shots; ++shot)
             {
+                state_t sampled_state(static_cast<std::size_t>(state_size));
                 const uint64_t base = shot * state_size;
                 for (uint64_t i = 0; i < state_size; ++i)
                 {
@@ -367,7 +344,8 @@ std::vector<cpu_sim_stats> QftSimulator::run_ideal(
                     sampled_state[static_cast<std::size_t>(i)] = {
                         amplitude.real, amplitude.imag};
                 }
-                results.push_back({sample_state(sampled_state, rng)});
+                const auto outcome = sample_state(sampled_state, rng);
+                results.push_back({outcome, std::move(sampled_state)});
             }
 
         }
