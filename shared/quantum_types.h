@@ -1,12 +1,21 @@
 #ifndef QUANTUM_SIMULATOR_QUANTUM_TYPES_H
 #define QUANTUM_SIMULATOR_QUANTUM_TYPES_H
 
-#include <vector>
-#include <random>
 struct complex_t {
     double real;
     double imag;
 };
+
+struct complex32_t {
+    float real;
+    float imag;
+};
+
+#ifndef GPU_KERNEL
+#include <vector>
+#include <random>
+using state32_t = std::vector<complex32_t>;
+
 using state_t = std::vector<complex_t>;
 
 /**
@@ -15,4 +24,5 @@ using state_t = std::vector<complex_t>;
  * corresponding to |01>.
  */
 uint64_t sample_state(const state_t& state_vector, std::mt19937& rng);
-#endif /* QUANTUM_SIMULATOR_QUANTUM_TYPES_H */
+#endif // GPU_KERNEL
+#endif // QUANTUM_SIMULATOR_QUANTUM_TYPES_H
