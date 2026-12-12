@@ -1,6 +1,7 @@
-# QASMBench circuits
+# Circuits
 
-These four circuits are adapted from the `*_transpiled.qasm` files in
+`qft_n10.qasm` contains the QFT circuit. The other four circuits are adapted
+from the `*_transpiled.qasm` files in
 [QASMBench](https://github.com/pnnl/QASMBench) at commit
 `357b942396d5c2b7cbc1c229c585a6ef5ccaebac`. Their license is preserved in
 [QASMBench-LICENSE](QASMBench-LICENSE).
@@ -15,8 +16,8 @@ qubits; this simulator samples all qubits, so compare statevectors rather than
 their original measurement distributions. Noise is applied at the normalized
 primitive gate sites.
 
-The GPU program constructs the fused version in memory from each file. With
-`k_max=3` and the tensor-enabled 16-lane Vortex build, the results are:
+The GPU program constructs fused versions in memory. For the four QASMBench
+circuits, `k_max=3` and the tensor-enabled 16-lane Vortex build give:
 
 | Circuit | Qubits | Primitive gates | Fused blocks | Diagonal blocks | MMA blocks | Block report |
 |---|---:|---:|---:|---:|---:|---|

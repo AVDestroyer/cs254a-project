@@ -7,7 +7,7 @@ import sys
 
 args = sys.argv[1:]
 run_noise = "--noise" in args
-qasm = next((arg for arg in args if not arg.startswith("--")), "shared/qft_n10.qasm")
+qasm = next((arg for arg in args if not arg.startswith("--")), "circuits/qft_n10.qasm")
 shots = next((arg for arg in args if arg.startswith("--shots=")), "--shots=1")
 seed = next((arg for arg in args if arg.startswith("--seed=")), "--seed=7")
 options = [f"--qasm={qasm}", shots, seed]

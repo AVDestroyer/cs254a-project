@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
     std::uint64_t shots = 1;
     std::size_t fusion_width = 3;
     bool run_noise = false;
-    std::string qasm_path = "shared/qft_n10.qasm";
+    std::string qasm_path = "circuits/qft_n10.qasm";
     std::mt19937 rng = [] {
         std::random_device rd;
         std::seed_seq seq{rd(), rd(), rd(), rd(), rd(), rd(), rd(), rd()};

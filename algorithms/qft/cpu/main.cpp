@@ -174,7 +174,7 @@ int main(int argc, char** argv)
 {
     uint64_t shots = 32'000;
     bool ideal_only = false;
-    std::string qasm_path = "shared/qft_n10.qasm";
+    std::string qasm_path = "circuits/qft_n10.qasm";
 
     std::mt19937 rng = []
     {
