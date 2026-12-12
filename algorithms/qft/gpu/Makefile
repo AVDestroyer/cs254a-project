@@ -8,6 +8,7 @@ VORTEX_HOME ?= $(PROJECT_ROOT)/third_party/vortex
 VORTEX_BUILD := $(VORTEX_HOME)/build
 VORTEX_APP_DIR := $(VORTEX_BUILD)/tests/regression/qft_gpu
 VORTEX_MAKEFILE := $(abspath $(lastword $(MAKEFILE_LIST)))
+VORTEX_CONFIGS ?= -DVX_CFG_NUM_CORES=16 -DVX_CFG_L2_ENABLE -DVX_CFG_EXT_TCU_ENABLE -DVX_CFG_TCU_SPARSE_ENABLE
 
 TARGET := $(BUILD_DIR)/gpu_sim
 KERNEL_BIN := $(BUILD_DIR)/kernel.vxbin
@@ -29,7 +30,8 @@ SRCS := $(GPU_DIR)/main.cpp \
     $(PROJECT_ROOT)/shared/quantum_types.cpp \
     $(PROJECT_ROOT)/tqsim/subcircuit.cpp
 
-VX_SRCS := $(GPU_DIR)/gate_kernel.cpp
+VX_SRCS := $(GPU_DIR)/gate_kernel.cpp $(GPU_DIR)/unitary_tcu_kernel.cpp \
+    $(GPU_DIR)/unitary_tcu_sparse_kernel.cpp
 
 HDRS := $(wildcard $(GPU_DIR)/*.h) \
     $(PROJECT_ROOT)/shared/quantum_types.h \
@@ -56,6 +58,7 @@ all: check-vortex
 	@mkdir -p $(BUILD_DIR) $(VORTEX_APP_DIR)
 	$(MAKE) -C $(VORTEX_APP_DIR) -f $(VORTEX_MAKEFILE) \
         VORTEX_SUBMAKE=1 \
+        CONFIGS='$(VORTEX_CONFIGS)' \
         PROJECT_ROOT=$(PROJECT_ROOT) \
         BUILD_DIR=$(BUILD_DIR) \
         PROJECT=qft_gpu \
@@ -67,6 +70,7 @@ debug: check-vortex
 	@mkdir -p $(BUILD_DIR) $(VORTEX_APP_DIR)
 	$(MAKE) -C $(VORTEX_APP_DIR) -f $(VORTEX_MAKEFILE) \
         VORTEX_SUBMAKE=1 \
+        CONFIGS='$(VORTEX_CONFIGS)' \
         PROJECT_ROOT=$(PROJECT_ROOT) \
         BUILD_DIR=$(BUILD_DIR) \
         PROJECT=qft_gpu \
@@ -78,6 +82,9 @@ debug: check-vortex
 check-vortex:
 	@test -f $(VORTEX_BUILD)/config.mk || \
         (echo "Vortex is not configured; run scripts/setup-vortex.sh first"; exit 1)
+	@mkdir -p $(PROJECT_ROOT)/.cache/ccache
+	@CCACHE_DIR=$(PROJECT_ROOT)/.cache/ccache $(MAKE) -s -C $(VORTEX_BUILD)/sw/runtime/simx \
+        CONFIGS='$(VORTEX_CONFIGS)'
 
 clean:
 	@mkdir -p $(VORTEX_APP_DIR)

@@ -69,12 +69,18 @@ private:
     vx_kernel_h u2_kernel = nullptr;
     vx_kernel_h cx_kernel = nullptr;
     vx_kernel_h unitary_kernel = nullptr;
+    vx_kernel_h unitary_tcu_kernel = nullptr;
+    vx_kernel_h unitary_tcu_sparse_kernel = nullptr;
 
     struct PreparedUnitary {
-        const Gate* gate;
-        vx_buffer_h buffer;
-        std::uint64_t address;
+        const Gate* gate = nullptr;
+        vx_buffer_h buffer = nullptr;
+        std::uint64_t address = 0;
         state32_t data;
+        bool sparse_two_qubit = false;
+        vx_buffer_h sparse_buffer = nullptr;
+        std::uint64_t sparse_address = 0;
+        std::vector<std::uint8_t> sparse_data;
     };
     std::vector<PreparedUnitary> prepared_unitaries;
 

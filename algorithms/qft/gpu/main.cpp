@@ -95,7 +95,7 @@ benchmark_result benchmark_noisy_tqsim(QftSimulator& sim, std::uint64_t shots,
 
 benchmark_result benchmark_noisy_tqsim_fused(
     QftSimulator& sim, std::uint64_t shots, std::uint32_t qubits,
-    const gate_list_t& gates) {
+    const gate_list_t& gates, std::size_t fusion_width) {
     benchmark_result result = {
         std::vector<std::uint64_t>(std::size_t{1} << qubits, 0), {}, 0.0};
     const auto subcircuits = computeSubcircuits(
@@ -106,7 +106,7 @@ benchmark_result benchmark_noisy_tqsim_fused(
     for (const auto& subcircuit : subcircuits) {
         const std::size_t last_gate = first_gate + subcircuit.gate_count;
         fused_subcircuits.push_back(fuse_gates(
-            gates, qubits, 3, first_gate, last_gate));
+            gates, qubits, fusion_width, first_gate, last_gate));
         first_gate = last_gate;
     }
     const auto start = std::chrono::high_resolution_clock::now();
@@ -124,6 +124,7 @@ benchmark_result benchmark_noisy_tqsim_fused(
 
 int main(int argc, char** argv) {
     std::uint64_t shots = 1;
+    std::size_t fusion_width = 3;
     bool run_noise = false;
     std::string qasm_path = "shared/qft_n10.qasm";
     std::mt19937 rng = [] {
@@ -135,6 +136,8 @@ int main(int argc, char** argv) {
         const std::string arg = argv[i];
         if (arg.rfind("--shots=", 0) == 0)
             shots = std::stoull(arg.substr(8));
+        else if (arg.rfind("--fusion-width=", 0) == 0)
+            fusion_width = std::stoull(arg.substr(15));
         else if (arg == "--noise")
             run_noise = true;
         else if (arg.rfind("--qasm=", 0) == 0)
@@ -165,7 +168,7 @@ int main(int argc, char** argv) {
         throw std::runtime_error("Vortex reported a zero device clock");
     const double ns_per_cycle = 1000.0 / sim.device_clock_mhz();
 
-    FusionResult fused = fuse_gates(gates, qubits, 3);
+    FusionResult fused = fuse_gates(gates, qubits, fusion_width);
     std::mt19937 ideal_fused_rng = rng;
     benchmark_result ideal = benchmark_ideal(sim, shots, qubits, gates);
     std::cout << "ideal elapsed time: " << ideal.elapsed_time_ns << "ns\n";
@@ -248,7 +251,7 @@ int main(int argc, char** argv) {
 
     rng = tqsim_fused_rng;
     benchmark_result tqsim_fused = benchmark_noisy_tqsim_fused(
-        sim, shots, qubits, gates);
+        sim, shots, qubits, gates, fusion_width);
     std::cout << "tqsim noisy_fused elapsed time: "
               << tqsim_fused.elapsed_time_ns << "ns\n";
     std::cout << "tqsim noisy_fused device cycles: "

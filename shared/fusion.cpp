@@ -66,6 +66,22 @@ gate_ptr compile_block(const Block& block) {
         for (std::size_t row = 0; row < dimension; ++row)
             matrix[row][column] = basis[row];
     }
+
+    bool diagonal = true;
+    state_t phases(dimension);
+    for (std::size_t row = 0; row < dimension; ++row) {
+        phases[row] = matrix[row][row];
+        for (std::size_t column = 0; column < dimension; ++column) {
+            if (row != column &&
+                (matrix[row][column].real != 0.0 ||
+                 matrix[row][column].imag != 0.0))
+                diagonal = false;
+        }
+    }
+    if (diagonal)
+        return std::make_unique<UnitaryGate>(std::move(phases), block.qubits,
+                                             std::move(components));
+
     return std::make_unique<UnitaryGate>(std::move(matrix), block.qubits,
                                          std::move(components));
 }

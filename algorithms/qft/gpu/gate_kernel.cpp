@@ -148,6 +148,47 @@ __kernel void unitary_batch(unitary_batch_arg_t* __UNIFORM__ arg) {
             if (local & (1u << q))
                 masks[local] |= 1u << arg->qubits[q];
 
+    if (arg->sparse && width == 2) {
+        uint32_t sparse_columns[4][2] = {};
+        complex32_t sparse_values[4][2] = {};
+        uint32_t row_sizes[4] = {};
+        for (uint32_t row = 0; row < 4; ++row)
+            for (uint32_t col = 0; col < 4; ++col) {
+                const complex32_t value = matrix[row * 4 + col];
+                if ((value.real > 1e-12f || value.real < -1e-12f ||
+                     value.imag > 1e-12f || value.imag < -1e-12f) &&
+                    row_sizes[row] < 2) {
+                    const uint32_t slot = row_sizes[row]++;
+                    sparse_columns[row][slot] = col;
+                    sparse_values[row][slot] = value;
+                }
+            }
+
+        for (uint32_t group = lane * (dim / 4) / lanes_per_shot;
+             group < (lane + 1) * (dim / 4) / lanes_per_shot; ++group) {
+            uint32_t base = group;
+            for (uint32_t q = 0; q < 2; ++q) {
+                const uint32_t lower = (1u << sorted_qubits[q]) - 1u;
+                base = (base & lower) | ((base & ~lower) << 1);
+            }
+            complex32_t input[4];
+            for (uint32_t col = 0; col < 4; ++col)
+                input[col] = state[base | masks[col]];
+            for (uint32_t row = 0; row < 4; ++row) {
+                float real = 0.0f;
+                float imag = 0.0f;
+                for (uint32_t slot = 0; slot < row_sizes[row]; ++slot) {
+                    const complex32_t a = input[sparse_columns[row][slot]];
+                    const complex32_t m = sparse_values[row][slot];
+                    real += m.real * a.real - m.imag * a.imag;
+                    imag += m.real * a.imag + m.imag * a.real;
+                }
+                state[base | masks[row]] = {real, imag};
+            }
+        }
+        return;
+    }
+
     for (uint32_t group = lane * (dim / local_dim) / lanes_per_shot;
          group < (lane + 1) * (dim / local_dim) / lanes_per_shot; ++group) {
         // Insert zero bits at the gate's qubits to visit each group once.

@@ -14,6 +14,10 @@
 #include <cmath>
 #include <iterator>
 #include <utility>
+#include <cstring>
+#ifdef VX_CFG_TCU_SPARSE_ENABLE
+#include <tensor_cfg.h>
+#endif
 namespace
 {
     void vortex_check(vx_result_t result, const char *operation)
@@ -25,6 +29,81 @@ namespace
                 vx_result_string(result));
         }
     }
+
+#ifdef VX_CFG_TCU_SPARSE_ENABLE
+    namespace tensor = vortex::tensor;
+    using sparse_config = tensor::wmma_config_t<
+        VX_CFG_NUM_THREADS, tensor::fp16, tensor::fp32>;
+    static_assert(sparse_config::tileM == 8 && sparse_config::tileK == 8,
+                  "sparse unitary packing requires 8x8 FP16 tiles");
+
+    uint16_t fp16_bits(float value)
+    {
+        const _Float16 half = static_cast<_Float16>(value);
+        uint16_t bits;
+        std::memcpy(&bits, &half, sizeof(bits));
+        return bits;
+    }
+
+    // Vortex's sparse metadata layout for one 8x8 FP16 tile.
+    std::vector<uint32_t> pack_sparse_metadata(const uint8_t masks[16])
+    {
+        constexpr uint32_t threads = VX_CFG_NUM_THREADS;
+        constexpr uint32_t ratio = sparse_config::rtl_i_ratio;
+        constexpr uint32_t row_bits = sparse_config::tcK * 2 * ratio;
+        constexpr uint32_t half_k_steps = sparse_config::k_steps / 2;
+        constexpr uint32_t depth = sparse_config::m_steps * half_k_steps;
+        constexpr uint32_t cols_per_load =
+            threads >= depth ? threads / depth : 1;
+        constexpr uint32_t banks_per_store =
+            threads < depth ? threads : depth;
+        constexpr uint32_t stores_per_col =
+            (depth + threads - 1) / threads;
+        constexpr uint32_t elements_per_step =
+            sparse_config::tileK / half_k_steps;
+        std::vector<uint32_t> metadata(
+            sparse_config::num_meta_loads * threads, 0);
+
+        for (uint32_t sm = 0; sm < sparse_config::m_steps; ++sm)
+            for (uint32_t sk = 0; sk < half_k_steps; ++sk)
+            {
+                const uint32_t sram_row = sm * half_k_steps + sk;
+                for (uint32_t i = 0; i < sparse_config::tcM; ++i)
+                {
+                    const uint32_t row = sm * sparse_config::tcM + i;
+                    for (uint32_t e = 0; e < elements_per_step; ++e)
+                    {
+                        const uint32_t col = sk * elements_per_step + e;
+                        if (!(masks[row * 2 + col / 4] &
+                              (1u << (col % 4))))
+                            continue;
+                        const uint32_t k_reg = e / (2 * ratio);
+                        const uint32_t pos = e % (2 * ratio);
+                        const uint32_t bit = pos < ratio
+                            ? k_reg * ratio + pos
+                            : (sparse_config::tcK + k_reg) * ratio +
+                                  (pos - ratio);
+                        const uint32_t block_bit = i * row_bits + bit;
+                        const uint32_t word = block_bit / 32;
+                        const uint32_t store_in_col =
+                            sram_row / banks_per_store;
+                        const uint32_t thread_in_store =
+                            sram_row % banks_per_store;
+                        const uint32_t flat_store =
+                            word * stores_per_col + store_in_col;
+                        const uint32_t load = flat_store / cols_per_load;
+                        const uint32_t store_in_load =
+                            flat_store % cols_per_load;
+                        const uint32_t index = load * threads +
+                            store_in_load * banks_per_store +
+                            thread_in_store;
+                        metadata[index] |= 1u << (block_bit % 32);
+                    }
+                }
+            }
+        return metadata;
+    }
+#endif
 }
 
 QftSimulator::QftSimulator(state_t initial_state, std::mt19937 &rng)
@@ -98,6 +177,20 @@ QftSimulator::QftSimulator(state_t initial_state, std::mt19937 &rng)
                      "vx_module_get_kernel cx_batch");
         vortex_check(vx_module_get_kernel(module, "unitary_batch", &unitary_kernel),
                      "vx_module_get_kernel unitary_batch");
+        uint64_t isa_flags = 0;
+        vortex_check(vx_device_query(dev, VX_CAPS_ISA_FLAGS, &isa_flags),
+                     "query device ISA");
+        if (isa_flags & VX_ISA_EXT_TCU)
+        {
+            vortex_check(vx_module_get_kernel(module, "unitary_tcu_batch",
+                                              &unitary_tcu_kernel),
+                         "vx_module_get_kernel unitary_tcu_batch");
+#ifdef VX_CFG_TCU_SPARSE_ENABLE
+            vortex_check(vx_module_get_kernel(module, "unitary_tcu_sparse_batch",
+                                              &unitary_tcu_sparse_kernel),
+                         "vx_module_get_kernel unitary_tcu_sparse_batch");
+#endif
+        }
 
         states_buffer_capacity_bytes = state_size * sizeof(complex32_t);
         vortex_check(
@@ -109,6 +202,10 @@ QftSimulator::QftSimulator(state_t initial_state, std::mt19937 &rng)
     {
         if (states_buffer != nullptr)
             vx_buffer_release(states_buffer);
+        if (unitary_tcu_sparse_kernel != nullptr)
+            vx_kernel_release(unitary_tcu_sparse_kernel);
+        if (unitary_tcu_kernel != nullptr)
+            vx_kernel_release(unitary_tcu_kernel);
         if (unitary_kernel != nullptr)
             vx_kernel_release(unitary_kernel);
         if (cx_kernel != nullptr)
@@ -151,8 +248,23 @@ QftSimulator::~QftSimulator()
                              "vx_buffer_release");
     }
     for (const auto& prepared : prepared_unitaries)
+    {
+        if (prepared.sparse_buffer != nullptr)
+            vortex_cleanup_check(vx_buffer_release(prepared.sparse_buffer),
+                                 "vx_buffer_release sparse unitary");
         vortex_cleanup_check(vx_buffer_release(prepared.buffer),
                              "vx_buffer_release unitary");
+    }
+    if (unitary_tcu_sparse_kernel != nullptr)
+    {
+        vortex_cleanup_check(vx_kernel_release(unitary_tcu_sparse_kernel),
+                             "vx_kernel_release unitary_tcu_sparse_batch");
+    }
+    if (unitary_tcu_kernel != nullptr)
+    {
+        vortex_cleanup_check(vx_kernel_release(unitary_tcu_kernel),
+                             "vx_kernel_release unitary_tcu_batch");
+    }
     if (unitary_kernel != nullptr)
     {
         vortex_cleanup_check(vx_kernel_release(unitary_kernel),
@@ -193,8 +305,13 @@ QftSimulator::~QftSimulator()
 void QftSimulator::clear_prepared_unitaries()
 {
     for (const auto& prepared : prepared_unitaries)
+    {
+        if (prepared.sparse_buffer != nullptr)
+            vortex_check(vx_buffer_release(prepared.sparse_buffer),
+                         "vx_buffer_release sparse unitary");
         vortex_check(vx_buffer_release(prepared.buffer),
                      "vx_buffer_release unitary");
+    }
     prepared_unitaries.clear();
 }
 
@@ -247,6 +364,92 @@ void QftSimulator::prepare_unitaries(const gate_list_t& gates)
             }
         }
 
+        if (!fused->is_diagonal() && qubits.size() == 2)
+        {
+            prepared.sparse_two_qubit = true;
+            for (std::size_t row = 0; row < 4; ++row)
+            {
+                unsigned nonzeros = 0;
+                for (std::size_t col = 0; col < 4; ++col)
+                {
+                    const auto& value = prepared.data[row * 4 + col];
+                    if (std::abs(value.real) > 1e-12f ||
+                        std::abs(value.imag) > 1e-12f)
+                        ++nonzeros;
+                }
+                if (nonzeros > 2)
+                    prepared.sparse_two_qubit = false;
+            }
+        }
+
+#ifdef VX_CFG_TCU_SPARSE_ENABLE
+        if (!fused->is_diagonal() && qubits.size() == 3 &&
+            qubit_count >= 7 && block_size == lanes_per_shot &&
+            unitary_tcu_sparse_kernel != nullptr)
+        {
+            bool sparse = true;
+            for (std::size_t row = 0; row < 8; ++row)
+                for (std::size_t group = 0; group < 2; ++group)
+                {
+                    unsigned nonzeros = 0;
+                    for (std::size_t col = group * 4; col < group * 4 + 4;
+                         ++col)
+                    {
+                        const auto& value = prepared.data[row * 8 + col];
+                        if ((fp16_bits(value.real) & 0x7fff) != 0 ||
+                            (fp16_bits(value.imag) & 0x7fff) != 0)
+                            ++nonzeros;
+                    }
+                    if (nonzeros > 2) sparse = false;
+                }
+
+            if (sparse)
+            {
+                uint8_t masks[16] = {};
+                uint16_t packed[3 * 32] = {};
+                for (std::size_t row = 0; row < 8; ++row)
+                    for (std::size_t group = 0; group < 2; ++group)
+                    {
+                        uint32_t positions[2] = {
+                            static_cast<uint32_t>(group * 4),
+                            static_cast<uint32_t>(group * 4 + 1)};
+                        uint32_t found = 0;
+                        for (uint32_t col = group * 4;
+                             col < group * 4 + 4; ++col)
+                        {
+                            const auto& value = prepared.data[row * 8 + col];
+                            if ((fp16_bits(value.real) & 0x7fff) != 0 ||
+                                (fp16_bits(value.imag) & 0x7fff) != 0)
+                                positions[found++] = col;
+                        }
+                        if (found == 1)
+                            positions[1] = positions[0] == group * 4
+                                ? group * 4 + 1 : group * 4;
+                        if (positions[0] > positions[1])
+                            std::swap(positions[0], positions[1]);
+                        for (uint32_t slot = 0; slot < 2; ++slot)
+                        {
+                            const uint32_t col = positions[slot];
+                            const auto& value = prepared.data[row * 8 + col];
+                            const std::size_t index = row * 4 + group * 2 + slot;
+                            packed[index] = fp16_bits(value.real);
+                            packed[32 + index] = fp16_bits(value.imag);
+                            packed[64 + index] = fp16_bits(-value.imag);
+                            masks[row * 2 + group] |=
+                                1u << (col - group * 4);
+                        }
+                    }
+                const auto metadata = pack_sparse_metadata(masks);
+                prepared.sparse_data.resize(
+                    sizeof(packed) + metadata.size() * sizeof(uint32_t));
+                std::memcpy(prepared.sparse_data.data(), packed, sizeof(packed));
+                std::memcpy(prepared.sparse_data.data() + sizeof(packed),
+                            metadata.data(),
+                            metadata.size() * sizeof(uint32_t));
+            }
+        }
+#endif
+
         vortex_check(vx_buffer_create(dev,
                                       prepared.data.size() * sizeof(complex32_t),
                                       VX_MEM_READ_WRITE, &prepared.buffer),
@@ -260,6 +463,20 @@ void QftSimulator::prepare_unitaries(const gate_list_t& gates)
                                       stored.data.size() * sizeof(complex32_t),
                                       0, nullptr, nullptr),
                      "vx_enqueue_write unitary");
+        if (!stored.sparse_data.empty())
+        {
+            vortex_check(vx_buffer_create(dev, stored.sparse_data.size(),
+                                          VX_MEM_READ, &stored.sparse_buffer),
+                         "vx_buffer_create sparse unitary");
+            vortex_check(vx_buffer_address(stored.sparse_buffer,
+                                           &stored.sparse_address),
+                         "vx_buffer_address sparse unitary");
+            vortex_check(vx_enqueue_write(queue, stored.sparse_buffer, 0,
+                                          stored.sparse_data.data(),
+                                          stored.sparse_data.size(),
+                                          0, nullptr, nullptr),
+                         "vx_enqueue_write sparse unitary");
+        }
         uploaded = true;
     }
     if (uploaded)
@@ -330,20 +547,50 @@ void QftSimulator::enqueue_gate(const Gate& gate, uint64_t states_addr,
     }
     else if (const auto* fused = dynamic_cast<const UnitaryGate*>(&gate))
     {
-        uint64_t matrix_addr = 0;
+        const PreparedUnitary* prepared_gate = nullptr;
         for (const auto& prepared : prepared_unitaries)
             if (prepared.gate == &gate)
-                matrix_addr = prepared.address;
-        if (matrix_addr == 0)
+                prepared_gate = &prepared;
+        if (prepared_gate == nullptr)
             throw std::invalid_argument("fused gate was not uploaded");
+        const uint64_t matrix_addr = prepared_gate->address;
+        const uint32_t width = static_cast<uint32_t>(fused->qubits().size());
+        if (!fused->is_diagonal() && width == 3 &&
+            qubit_count >= width + 4 &&
+            unitary_tcu_kernel != nullptr && block_size == lanes_per_shot)
+        {
+            unitary_tcu_arg_t args{};
+            args.states_addr = states_addr;
+            args.mask_addr = mask_addr;
+            const bool sparse_mma =
+                prepared_gate->sparse_address != 0 &&
+                unitary_tcu_sparse_kernel != nullptr;
+            args.matrix_addr = sparse_mma
+                ? prepared_gate->sparse_address : matrix_addr;
+            args.qubit_count = qubit_count;
+            args.shot_count = thread_count;
+            args.width = width;
+            for (uint32_t i = 0; i < width; ++i)
+                args.qubits[i] = fused->qubits()[i];
+            info.grid_dim[0] = thread_count;
+            info.block_dim[0] = lanes_per_shot;
+            info.kernel = sparse_mma
+                ? unitary_tcu_sparse_kernel : unitary_tcu_kernel;
+            info.args_host = &args;
+            info.args_size = sizeof(args);
+            vortex_check(vx_enqueue_launch(queue, &info, 0, nullptr, nullptr),
+                         "vx_enqueue_launch Unitary TCU");
+            return;
+        }
         unitary_batch_arg_t args{};
         args.states_addr = states_addr;
         args.mask_addr = mask_addr;
         args.matrix_addr = matrix_addr;
         args.qubit_count = qubit_count;
         args.thread_count = thread_count;
-        args.width = static_cast<uint32_t>(fused->qubits().size());
+        args.width = width;
         args.diagonal = fused->is_diagonal();
+        args.sparse = prepared_gate->sparse_two_qubit;
         for (uint32_t i = 0; i < args.width; ++i)
             args.qubits[i] = fused->qubits()[i];
         info.kernel = unitary_kernel;

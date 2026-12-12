@@ -27,6 +27,11 @@ program from the repository root so it can find the kernel binary. Its
 `ideal elapsed time` is host wall time around the Vortex run. The GPU also
 reports device cycles and modeled device time, using the maximum per-core
 cycle delta across the kernel launches and the configured device clock.
+The GPU build enables the Vortex tensor unit in SimX. Dense three-qubit fused
+gates use FP16 tensor inputs with FP32 accumulation when at least 16 amplitude
+groups are available per shot (`n - k >= 4`). The tensor kernel launches one
+block per shot and processes that shot's groups in tiles of 16. Other fused
+gates use the scalar kernel.
 
 Run the same one-shot ideal circuit on both backends with a fixed sampling
 seed:
@@ -69,7 +74,9 @@ original noisy circuit exactly.
 
 - `algorithms/qft/cpu/`: CPU gates, noise, and benchmarks.
 - `algorithms/qft/gpu/gate_kernel.cpp`: the Vortex U1, U2, CX, and fused-unitary kernels.
+- `algorithms/qft/gpu/unitary_tcu_kernel.cpp`: dense fused-unitary tensor kernel.
 - `algorithms/qft/gpu/main.cpp` and `sim.cpp`: GPU host program and launcher.
 - `shared/`: QASM loader, gate types, fusion, and statevector types.
+- `circuits/`: normalized QASMBench circuits and per-circuit fusion reports.
 - `tqsim/`: CPU subcircuit and shot-count planner.
 - `scripts/compare_simulators.py`: CPU and GPU ideal and noisy comparisons.

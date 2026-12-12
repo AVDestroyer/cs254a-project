@@ -46,7 +46,21 @@ struct unitary_batch_arg_t {
     uint32_t thread_count;
     uint32_t width;
     uint32_t diagonal;
+    uint32_t sparse;
     uint32_t qubits[32];
+};
+
+// Launch one 16-thread block per shot; its four warps process amplitude groups
+// in tiles of 16 columns. The sparse kernel receives packed FP16 coefficients
+// and metadata at matrix_addr; the dense kernel receives complex32_t values.
+struct unitary_tcu_arg_t {
+    uint64_t states_addr;
+    uint64_t mask_addr;
+    uint64_t matrix_addr;
+    uint32_t qubit_count;
+    uint32_t shot_count;
+    uint32_t width;
+    uint32_t qubits[3];
 };
 
 #endif // QUANTUM_SIMULATOR_GPU_COMMON_H

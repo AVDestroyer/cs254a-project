@@ -10,6 +10,7 @@ ccache_dir="$project_root/.cache/ccache"
 pocl_cache_dir="$project_root/.cache/pocl"
 toolchain_rev=$(awk -F= '$1 == "TOOLCHAIN_REV" {print $2}' "$vortex_root/VERSION")
 toolchain_stamp="$toolchain_dir/.installed-$toolchain_rev"
+vortex_configs="-DVX_CFG_NUM_CORES=16 -DVX_CFG_L2_ENABLE -DVX_CFG_EXT_TCU_ENABLE -DVX_CFG_TCU_SPARSE_ENABLE"
 
 git -C "$project_root" submodule update --init --recursive
 
@@ -23,10 +24,10 @@ if [[ ! -f "$toolchain_stamp" || ! -x "$toolchain_dir/llvm-vortex/bin/clang" ]];
     touch "$toolchain_stamp"
 fi
 env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C ../third_party softfloat ramulator
-env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/kernel
-env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/runtime/stub
-env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/runtime/simx
-env -u DEBUG CCACHE_DIR="$ccache_dir" make install
+env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/kernel CONFIGS="$vortex_configs"
+env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/runtime/stub CONFIGS="$vortex_configs"
+env -u DEBUG CCACHE_DIR="$ccache_dir" make -s -C sw/runtime/simx CONFIGS="$vortex_configs"
+env -u DEBUG CCACHE_DIR="$ccache_dir" make install CONFIGS="$vortex_configs"
 
 echo "Vortex is ready. Build the QFT GPU simulator with:"
 echo "  make gpu"
